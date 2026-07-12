@@ -1,0 +1,14 @@
+# Define each supported Minecraft version.
+# The 'directory' is the server folder path (relative to Velocity's working directory or absolute).
+# The 'name' is the registered server name in velocity.toml.
+
+versions:
+  1.21.4:
+    directory: servers/1.21.4
+    serverName: game-1.21.4
+  1.20.1:
+    directory: servers/1.20.1
+    serverName: game-1.20.1
+  1.16.5:
+    directory: servers/1.16.5
+    serverName: game-1.16.5

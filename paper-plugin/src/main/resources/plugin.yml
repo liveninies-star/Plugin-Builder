@@ -1,0 +1,12 @@
+name: LauncherPaper
+version: 1.0.0
+main: com.launcher.paper.LobbyPlugin
+api-version: '1.21'
+description: Lobby GUI and deployment forwarding for the launcher network
+authors: [launcher]
+
+commands:
+  launcher:
+    description: Configure the launcher GUI and items
+    usage: /launcher <subcommand>
+    aliases: [lc]

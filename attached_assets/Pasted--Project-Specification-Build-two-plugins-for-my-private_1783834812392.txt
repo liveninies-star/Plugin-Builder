@@ -1,0 +1,398 @@
+# Project Specification
+ 
+Build **two plugins** for my private Minecraft network:
+ 
+ 
+- A **Velocity plugin** responsible for backend server management, deployment, downloading, archive extraction, world replacement, resource pack configuration and all backend lifecycle operations.
+ 
+- A **Paper plugin** that runs only on the permanent lobby server and is responsible only for the player-facing inventory GUI, GUI configuration commands and forwarding deployment requests to the Velocity plugin.
+ 
+
+ 
+This project is not intended to become a public plugin. It is built only for my own infrastructure and my friends, so do not add enterprise features, unnecessary abstractions, permission systems, databases, web panels, APIs for other plugins, localization, statistics, placeholder support, or anything similar unless it is required for the requested functionality.
+ 
+The goal is simple:
+ 
+Turn my Minecraft network into something that feels like a launcher where I can quickly switch between Minecraft versions and custom maps without manually stopping servers, replacing worlds and changing resource packs every time.
+ 
+## Current Network
+ 
+My network consists of:
+ 
+ 
+- Velocity proxy
+ 
+- Permanent lobby server
+ 
+- One dynamic backend game server
+ 
+
+ 
+Velocity and the lobby are always online.
+ 
+Only the backend game server changes.
+ 
+There is never more than one backend game server running.
+ 
+The backend server may run different Minecraft versions depending on the selected map.
+ 
+Each supported Minecraft version already exists as its own complete server folder.
+ 
+Example:
+ `servers/     lobby/     1.21.4/     1.20.1/     1.16.5/ ` 
+These folders already exist.
+ 
+The plugin should know which versions exist from configuration.
+ 
+Do not attempt to automatically discover versions.
+ 
+## Server Switching
+ 
+Do not use the Server-In-Server plugin.
+ 
+Instead, the Velocity plugin should directly manage the backend Minecraft server as a child Java process.
+ 
+Only one backend server will ever exist, so there is only one running process to manage.
+ 
+Each configured Minecraft version points to its own server folder.
+ 
+Starting another version simply means stopping the current backend process and launching the server located in the selected version's configured directory.
+ 
+Implement a dedicated backend controller responsible only for backend process management.
+ 
+It should be responsible for:
+ 
+ 
+- starting the backend server
+ 
+- stopping the backend server gracefully
+ 
+- force stopping it if necessary
+ 
+- checking whether the backend is running
+ 
+- remembering the currently active backend version
+ 
+- sending commands to the backend server through its standard input when necessary
+ 
+
+ 
+The backend should always be stopped gracefully by sending Minecraft's normal `stop` command to the server process and waiting a reasonable amount of time before forcefully terminating it if required.
+ 
+The backend controller should only manage the server process.
+ 
+Deployment, downloading, archive extraction, world replacement, GUI logic and configuration should remain separate.
+ 
+The backend should only be considered started once it is ready to accept player connections. Deployment should not be considered complete until the backend has reached this ready state.
+ 
+## GUI
+ 
+The inventory GUI is implemented entirely by the Paper plugin running on the permanent lobby server.
+ 
+The Velocity plugin must not implement inventory GUIs.
+ 
+The GUI flow is:
+ `Main Menu     ↓ Select Minecraft Version     ↓ Show maps available for that version     ↓ Click map     ↓ Paper plugin sends deployment request to the Velocity plugin     ↓ Deployment begins ` 
+Do not show every map in one menu.
+ 
+Maps are grouped by Minecraft version.
+ 
+The Paper plugin should remain lightweight. It is responsible only for presenting the GUI, handling inventory interactions, configuring GUI items through commands and forwarding requests to the Velocity plugin. All deployment logic remains inside the Velocity plugin.
+ 
+## Join Button
+ 
+Deployment buttons are NOT join buttons.
+ 
+The lobby also contains one separate permanent icon whose only purpose is joining the currently running backend server.
+ 
+That icon should always connect the player to whichever backend server is currently online.
+ 
+It is completely independent from deployment.
+ 
+Players should never be transferred automatically after deployment.
+ 
+Players stay in the lobby until they intentionally join the running backend.
+ 
+## Map Metadata
+ 
+Every map stores:
+ 
+ 
+- display name
+ 
+- description
+ 
+- Minecraft version
+ 
+- download URL
+ 
+- optional resource pack URL
+ 
+
+ 
+Nothing more is required.
+ 
+Do not add categories.
+ 
+Do not add tags.
+ 
+Do not add ratings.
+ 
+Do not add statistics.
+ 
+Do not add permissions.
+ 
+Do not add save support.
+ 
+Maps are associated with versions.
+ 
+Only maps belonging to the selected version should be displayed.
+ 
+## GUI Icons
+ 
+GUI icons are NOT image files.
+ 
+GUI icons are Minecraft inventory items.
+ 
+Their material, display name and lore should be configurable by in-game commands provided by the Paper plugin.
+ 
+Do not use PNG images.
+ 
+Do not introduce an icon folder.
+ 
+## Deployment
+ 
+Clicking a map always starts a completely fresh deployment.
+ 
+Never attempt to detect that "this map is already running."
+ 
+Even if exactly the same map is already active, selecting it again should fully redeploy it so the world resets.
+ 
+Deployment should be locked.
+ 
+If another deployment request occurs while one is already running, reject the second request with an appropriate message.
+ 
+Never allow two deployments simultaneously.
+ 
+## Deployment Flow
+ 
+The deployment process should roughly be:
+ 
+ 
+- lock deployment
+ 
+- stop backend server
+ 
+- switch Minecraft version if necessary
+ 
+- download selected ZIP
+ 
+- extract archive
+ 
+- detect actual Minecraft world
+ 
+- remove previous world
+ 
+- place new world as the main world
+ 
+- configure resource pack
+ 
+- start backend server
+ 
+- unlock deployment
+ 
+
+ 
+This is the intended behavior.
+ 
+## Download Manager
+ 
+Maps are downloaded only when the user selects them.
+ 
+The plugin should not pre-download maps.
+ 
+Downloaded ZIP files should be stored temporarily.
+ 
+After successful deployment the ZIP should be deleted.
+ 
+Storage space is limited.
+ 
+Do not permanently cache downloaded maps.
+ 
+Temporary extraction folders should also be removed afterwards.
+ 
+## Archive Extraction
+ 
+Do not assume ZIP archives always have identical folder structures.
+ 
+Examples:
+ `Map/world/level.dat ` 
+or
+ `Adventure/region/level.dat ` 
+or
+ `Anything/Anything/Anything/level.dat ` 
+The plugin must automatically locate the actual Minecraft world.
+ 
+Do not simply rename the outer ZIP folder.
+ 
+The plugin should detect the directory representing the world and copy only that world's contents into the backend world's directory.
+ 
+The final result must always look exactly like Minecraft expects.
+ 
+Example:
+ `world/     level.dat     region/     data/     datapacks/     playerdata/ ` 
+The detection algorithm should be robust enough for common Minecraft world archive layouts.
+ 
+There will never intentionally be multiple Minecraft worlds inside one archive.
+ 
+## World Replacement
+ 
+Before deploying the new world:
+ 
+ 
+- Stop the backend.
+ 
+- Remove the previous world.
+ 
+- Deploy the newly extracted world.
+ 
+
+ 
+Maps may contain datapacks.
+ 
+Because datapacks belong to the world's datapacks directory, every deployed map must become the server's primary world.
+ 
+Do not use MultiVerse or multiple simultaneously loaded worlds.
+ 
+## Resource Packs
+ 
+Every map may optionally define a resource pack URL.
+ 
+The plugin should simply update the backend server configuration with that URL.
+ 
+If the selected map has no resource pack configured, clear the resource pack configuration.
+ 
+Nothing more is required.
+ 
+Do not implement SHA1 validation.
+ 
+Do not implement mandatory resource packs.
+ 
+Do not implement resource pack downloads.
+ 
+Only configure the server so Minecraft serves the correct resource pack link.
+ 
+## Version Handling
+ 
+The plugin should remember which backend version is currently active.
+ 
+If another map requires the same version, a version switch is unnecessary.
+ 
+However, this does NOT skip deployment.
+ 
+The world should still be completely replaced.
+ 
+Only the version switch may be skipped.
+ 
+## Errors
+ 
+If any deployment step fails:
+ 
+ 
+- keep players in the lobby
+ 
+- clean temporary files whenever possible
+ 
+- unlock deployment
+ 
+- display a useful error message
+ 
+- allow another deployment afterwards
+ 
+
+ 
+The plugin should never become permanently locked because an exception occurred.
+ 
+## Performance
+ 
+Downloads and file operations should never freeze the Velocity main thread.
+ 
+Use asynchronous execution whenever appropriate.
+ 
+## Configuration
+ 
+Keep configuration simple.
+ 
+One configuration should describe supported Minecraft versions.
+ 
+Another configuration should describe available maps.
+ 
+Maps reference their Minecraft version.
+ 
+Maps also contain:
+ 
+ 
+- display name
+ 
+- description
+ 
+- download URL
+ 
+- optional resource pack URL
+ 
+
+ 
+Nothing more unless genuinely required.
+ 
+## Code Quality
+ 
+Keep the code modular.
+ 
+Separate responsibilities clearly.
+ 
+Examples include:
+ 
+ 
+- GUI configuration (Paper plugin)
+ 
+- deployment (Velocity plugin)
+ 
+- downloading (Velocity plugin)
+ 
+- archive extraction (Velocity plugin)
+ 
+- world replacement (Velocity plugin)
+ 
+- resource pack configuration (Velocity plugin)
+ 
+- backend server control (Velocity plugin)
+ 
+
+ 
+The backend server controller should be its own isolated component.
+ 
+The rest of the Velocity plugin should never directly launch Java processes.
+ 
+Instead, all backend lifecycle operations should go through the backend controller.
+ 
+That controller is responsible only for process management and should not contain deployment logic, GUI logic, downloading, archive extraction or world replacement.
+ 
+Do not scatter backend control logic throughout the project.
+ 
+The Paper plugin should not contain deployment logic, downloading, archive extraction, backend process management or world replacement. It should simply provide the lobby GUI, GUI configuration commands and communicate deployment requests to the Velocity plugin.
+ 
+## Design Philosophy
+ 
+Whenever implementation decisions are necessary, choose the simplest solution that satisfies the required behavior.
+ 
+This project is an automation tool for one private Minecraft network.
+ 
+Do not design for thousands of users.
+ 
+Do not design for unknown infrastructures.
+ 
+Do not add features simply because they might be useful someday.
+ 
+Focus on making deployment reliable, clean and easy to maintain.
+ 
+The finished system should feel like a launcher for Minecraft maps and Minecraft versions rather than a traditional server management plugin.

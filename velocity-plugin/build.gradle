@@ -1,0 +1,30 @@
+plugins {
+    id 'java'
+}
+
+group = 'com.launcher'
+version = '1.0.0'
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+repositories {
+    mavenCentral()
+    maven { url 'https://repo.papermc.io/repository/maven-public/' }
+}
+
+dependencies {
+    compileOnly 'com.velocitypowered:velocity-api:3.3.0-SNAPSHOT'
+    annotationProcessor 'com.velocitypowered:velocity-api:3.3.0-SNAPSHOT'
+    implementation 'org.yaml:snakeyaml:2.2'
+}
+
+jar {
+    manifest {
+        attributes(
+            'Main-Class': 'com.launcher.velocity.LauncherPlugin'
+        )
+    }
+}
