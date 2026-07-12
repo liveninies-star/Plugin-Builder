@@ -1,0 +1,25 @@
+# Define available maps.
+# 'version' must match a key in versions.yml.
+# 'resourcePackUrl' is optional — omit or leave empty to clear the resource pack.
+
+maps:
+  skyblock-1.21.4:
+    displayName: "Skyblock"
+    description: "Classic Skyblock on 1.21.4"
+    version: "1.21.4"
+    downloadUrl: "https://example.com/maps/skyblock.zip"
+    resourcePackUrl: ""
+
+  adventure-1.20.1:
+    displayName: "Adventure Map"
+    description: "A custom adventure map on 1.20.1"
+    version: "1.20.1"
+    downloadUrl: "https://example.com/maps/adventure.zip"
+    resourcePackUrl: "https://example.com/packs/adventure.zip"
+
+  survival-1.16.5:
+    displayName: "Old Survival World"
+    description: "Classic survival world on 1.16.5"
+    version: "1.16.5"
+    downloadUrl: "https://example.com/maps/survival.zip"
+    resourcePackUrl: ""

@@ -1,0 +1,8 @@
+com/launcher/paper/MapMenu.class
+com/launcher/paper/LobbyPlugin.class
+com/launcher/paper/commands/LauncherCommand.class
+com/launcher/paper/GuiConfig.class
+com/launcher/paper/GuiManager.class
+com/launcher/paper/DeploymentChannel.class
+com/launcher/paper/VersionMenu.class
+com/launcher/paper/MapMenu$MapInfo.class

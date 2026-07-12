@@ -1,0 +1,238 @@
+Project Update — Dynamic Minecraft Version Deployment
+
+The previous specification has been implemented according to the requirements that existed at the time. After further consideration, I have decided to change the architecture of version management. Treat this as an evolution of the project requirements, not as a correction of previous work. Keep the existing architecture wherever it still fits these new requirements. Do not redesign or rewrite unrelated parts of the project.
+
+Preserve Existing Architecture
+
+Unless explicitly changed below, keep the existing project structure and behavior:
+
+- Velocity plugin remains responsible for backend management and deployment.
+- Paper lobby plugin remains responsible for the GUI and player interaction.
+- Deployment locking remains unchanged.
+- Map deployment remains unchanged in principle.
+- Archive extraction, world detection, downloading, and deployment flow should remain modular.
+- Keep the separation of responsibilities already established.
+
+Do not redesign working components simply because the version management architecture has changed.
+
+---
+
+New Version Management Architecture
+
+I have decided not to maintain one complete server folder per Minecraft version anymore.
+
+Instead, there should be one permanent backend server directory.
+
+Example:
+
+servers/
+    lobby/
+    backend/
+
+The lobby server remains permanent and is never modified.
+
+The backend directory becomes a dynamically managed installation.
+
+There are no longer directories such as:
+
+servers/1.21.4
+servers/1.20.1
+servers/1.16.5
+
+Those no longer exist.
+
+Instead, the backend directory is continuously rebuilt whenever another Minecraft version must be installed.
+
+---
+
+Backend Server
+
+The backend server should now use the official Vanilla Minecraft server instead of Paper.
+
+This backend server will not contain plugins.
+
+This is intentional.
+
+The lobby server continues running Paper and contains the lobby plugin.
+
+The backend server simply hosts the currently deployed map.
+
+It is acceptable that players cannot return to the lobby using backend plugins. Players may reconnect to the network when they want to return.
+
+Do not redesign the project to solve this.
+
+---
+
+Version Configuration
+
+Instead of referencing existing server directories, every configured Minecraft version should define the download URL of its Vanilla server.
+
+For example:
+
+versions:
+  1.21.4:
+    downloadUrl: ...
+
+  1.20.1:
+    downloadUrl: ...
+
+The configuration should not depend specifically on Mojang's current URL structure. The plugin should simply download the configured URL.
+
+This keeps the project flexible while still allowing Mojang's official download URLs to be used.
+
+---
+
+Version Deployment
+
+Version deployment and map deployment are now separate responsibilities.
+
+Version deployment is responsible only for installing or changing the Minecraft server version.
+
+Map deployment is responsible only for deploying worlds and configuring map-specific settings.
+
+These responsibilities should remain independent.
+
+---
+
+Version Installation Flow
+
+When a requested Minecraft version is not currently installed, the plugin should perform roughly the following sequence:
+
+- stop the backend server
+- prepare a temporary installation directory
+- download the configured Vanilla server jar
+- rename the downloaded file to "server.jar"
+- automatically create or update "eula.txt" with "eula=true"
+- start the server once so it generates its required files and folders
+- wait until the server has successfully initialized
+- stop the server cleanly
+- apply universal backend configuration
+- replace the previous backend installation atomically
+- remember the currently installed version
+
+Do not consider a version installed immediately after downloading "server.jar".
+
+The installation should only be considered complete after the server has successfully completed its initial setup.
+
+---
+
+Safe Installation
+
+Avoid leaving the backend server unusable if a version installation fails.
+
+The installation process should be resilient.
+
+For example, preparing the new installation separately before replacing the current backend installation is preferable to deleting the existing backend immediately.
+
+If an installation fails, the plugin should clean temporary files whenever possible and leave the system in a recoverable state.
+
+---
+
+Backend Directory Cleanup
+
+Before installing a different Minecraft version, remove the previous backend installation so that obsolete files from another Minecraft version cannot remain.
+
+However, perform this carefully as part of the installation process described above rather than deleting the active backend prematurely.
+
+The lobby directory must never be modified.
+
+---
+
+Universal Configuration
+
+Although Minecraft versions introduce new configuration options over time, several important settings remain consistent across versions.
+
+The plugin should configure only the universal settings required for this project.
+
+Examples include:
+
+- server IP
+- server port
+- online mode
+- level name
+
+Do not assume that every server property available in modern Minecraft exists in older versions.
+
+Avoid forcing version-specific configuration options into every installation.
+
+---
+
+Resource Pack Configuration
+
+Resource pack configuration belongs to map deployment, not version deployment.
+
+Installing a Minecraft version should not configure resource packs.
+
+After the selected map has been deployed, the deployment system should configure the resource pack URL according to the selected map.
+
+If the map has no resource pack configured, clear the configured resource pack URL.
+
+Keep these responsibilities separate.
+
+---
+
+Backend Identity
+
+Velocity should continue exposing one permanent backend server.
+
+Its identity should remain stable regardless of the installed Minecraft version.
+
+Changing Minecraft versions should never require creating new Velocity server entries.
+
+Only the server installation changes.
+
+The backend's address should continue using localhost with a configurable non-conflicting port.
+
+The backend server does not need to use the hosting provider's public port because only Velocity connects to it.
+
+---
+
+Startup Detection
+
+After launching a freshly installed server, the plugin should detect when initialization has completed before continuing.
+
+Do not rely on an exact hardcoded log message.
+
+Provide a configurable readiness detection pattern together with an appropriate startup timeout so future Minecraft versions can be accommodated without code changes if necessary.
+
+---
+
+Automatic Version Deployment
+
+Maps already declare which Minecraft version they require.
+
+When deployment begins:
+
+- if the required version is already installed, skip only the version installation step
+- if another version is installed, automatically perform version deployment first
+- afterwards continue with the existing map deployment process
+
+The user should never need to manually install a version before deploying a map.
+
+---
+
+Existing Deployment Flow
+
+After version deployment has completed successfully, continue using the existing deployment system:
+
+- deployment lock
+- map download
+- archive extraction
+- Minecraft world detection
+- world replacement
+- resource pack configuration
+- backend startup
+- unlock deployment
+
+This behavior should remain unchanged.
+
+---
+
+Final Deliverable
+
+After implementing these architectural changes:
+
+- ensure both projects compile successfully
+- resolve any compilation errors introduced by the changes
+- produce the final compiled JAR files for both the Velocity plugin and the Paper lobby plugin
+- place the compiled JAR files together in an easy-to-find output folder in the project so they are ready for installation without requiring manual compilation if your environment allows compilation

@@ -16,7 +16,20 @@ import java.util.logging.Logger;
 
 /**
  * Orchestrates the full deployment flow for a selected map.
- * Holds the deployment lock; all steps except process management are done here.
+ *
+ * Deployment sequence:
+ *   1. Acquire deployment lock (reject concurrent requests).
+ *   2. If the required Minecraft version is not installed, perform version installation first.
+ *   3. Stop the backend.
+ *   4. Download the map ZIP.
+ *   5. Extract archive, detect world directory.
+ *   6. Replace world.
+ *   7. Configure resource pack.
+ *   8. Start backend.
+ *   9. Release deployment lock.
+ *
+ * Version installation and map deployment are separate responsibilities;
+ * this class orchestrates them in the correct order.
  */
 public class DeploymentManager {
 
@@ -24,6 +37,7 @@ public class DeploymentManager {
     private final ProxyServer proxy;
     private final PluginConfig config;
     private final BackendController backend;
+    private final VersionInstaller versionInstaller;
     private final DownloadManager downloader;
     private final ArchiveExtractor extractor;
     private final WorldReplacer worldReplacer;
@@ -33,14 +47,16 @@ public class DeploymentManager {
     private final AtomicBoolean locked = new AtomicBoolean(false);
 
     public DeploymentManager(Logger logger, ProxyServer proxy, PluginConfig config,
-                             BackendController backend, DownloadManager downloader,
-                             ArchiveExtractor extractor, WorldReplacer worldReplacer,
+                             BackendController backend, VersionInstaller versionInstaller,
+                             DownloadManager downloader, ArchiveExtractor extractor,
+                             WorldReplacer worldReplacer,
                              ResourcePackConfigurator resourcePackConfigurator,
                              Path dataDirectory) {
         this.logger = logger;
         this.proxy = proxy;
         this.config = config;
         this.backend = backend;
+        this.versionInstaller = versionInstaller;
         this.downloader = downloader;
         this.extractor = extractor;
         this.worldReplacer = worldReplacer;
@@ -51,10 +67,6 @@ public class DeploymentManager {
     /**
      * Begins deployment of the given map asynchronously.
      * If a deployment is already in progress the request is rejected immediately.
-     *
-     * @param mapId     the map identifier from maps.yml
-     * @param requester UUID of the player who triggered the deployment (for feedback)
-     * @return CompletableFuture that completes when deployment finishes or fails
      */
     public CompletableFuture<Void> deploy(String mapId, UUID requester) {
         if (!locked.compareAndSet(false, true)) {
@@ -93,49 +105,77 @@ public class DeploymentManager {
     }
 
     private void runDeployment(MapEntry map, VersionEntry version, UUID requester) {
-        Path serverDir = resolveServerDirectory(version);
+        Path backendDir = resolveBackendDirectory();
         Path downloadedZip = null;
         Path extractedWorld = null;
 
         try {
-            // 1. Stop the current backend
-            tell(requester, NamedTextColor.GRAY, "Stopping current backend...");
+            // ── Step 1: Version installation (if needed) ─────────────────────
+            if (!versionInstaller.isInstalled(version.getId())) {
+                String current = versionInstaller.getInstalledVersion();
+                if (current != null) {
+                    tell(requester, NamedTextColor.GRAY,
+                            "Switching from Minecraft " + current + " to " + version.getId() + "...");
+                } else {
+                    tell(requester, NamedTextColor.GRAY,
+                            "Installing Minecraft " + version.getId() + " (first time)...");
+                }
+                broadcast(NamedTextColor.YELLOW,
+                        "[Launcher] Installing Minecraft " + version.getId() + "...");
+
+                versionInstaller.install(
+                        version, backendDir,
+                        config.getBackendPort(), config.isOnlineMode(), config.getLevelName(),
+                        config.getReadinessPattern(), config.getStartupTimeoutSeconds());
+
+                tell(requester, NamedTextColor.GRAY, "Version installed.");
+            } else {
+                tell(requester, NamedTextColor.GRAY,
+                        "Minecraft " + version.getId() + " is already installed.");
+            }
+
+            // ── Step 2: Stop the backend ──────────────────────────────────────
+            tell(requester, NamedTextColor.GRAY, "Stopping backend server...");
             backend.stop();
 
-            // 2. Download the map ZIP
+            // ── Step 3: Download the map ZIP ──────────────────────────────────
             tell(requester, NamedTextColor.GRAY, "Downloading " + map.getDisplayName() + "...");
             downloadedZip = downloader.download(map.getDownloadUrl());
 
-            // 3. Extract archive and locate world
+            // ── Step 4: Extract archive, detect world ─────────────────────────
             tell(requester, NamedTextColor.GRAY, "Extracting archive...");
             extractedWorld = extractor.extractWorld(downloadedZip);
 
-            // 4. Replace the world
+            // ── Step 5: Replace world ─────────────────────────────────────────
             tell(requester, NamedTextColor.GRAY, "Installing world...");
-            worldReplacer.replaceWorld(serverDir, extractedWorld);
+            worldReplacer.replaceWorld(backendDir, extractedWorld);
 
-            // 5. Configure resource pack
+            // ── Step 6: Configure resource pack ──────────────────────────────
             tell(requester, NamedTextColor.GRAY, "Configuring resource pack...");
-            resourcePackConfigurator.configure(serverDir, map.getResourcePackUrl());
+            resourcePackConfigurator.configure(backendDir, map.getResourcePackUrl());
 
-            // 6. Start the backend
+            // ── Step 7: Start the backend ─────────────────────────────────────
             tell(requester, NamedTextColor.GRAY, "Starting backend server...");
-            String[] cmd = buildStartCommand(serverDir);
-            backend.start(serverDir, version.getId(), cmd);
+            Path serverJar = backendDir.resolve("server.jar");
+            backend.start(
+                    backendDir, version.getId(),
+                    new String[]{"java", "-jar", serverJar.toAbsolutePath().toString(), "nogui"},
+                    config.getReadinessPattern(), config.getStartupTimeoutSeconds());
 
-            // Done
+            // ── Done ──────────────────────────────────────────────────────────
             tell(requester, NamedTextColor.GREEN,
-                    "Deployment complete! Use the join button to connect.");
+                    "Deployment complete! Use the join button in the lobby to connect.");
             broadcast(NamedTextColor.GREEN,
-                    "[Launcher] " + map.getDisplayName() + " is ready! Use the lobby join button to connect.");
+                    "[Launcher] " + map.getDisplayName() + " is ready. Use the join button to connect.");
 
         } catch (Exception e) {
             logger.severe("[DeploymentManager] Deployment failed: " + e.getMessage());
             e.printStackTrace();
             tell(requester, NamedTextColor.RED, "Deployment failed: " + e.getMessage());
-            broadcast(NamedTextColor.RED, "[Launcher] Deployment of " + map.getDisplayName() + " failed.");
+            broadcast(NamedTextColor.RED,
+                    "[Launcher] Deployment of " + map.getDisplayName() + " failed.");
         } finally {
-            // Clean up temp files regardless of outcome
+            // Always clean temp files and release the lock
             if (extractedWorld != null) {
                 extractor.deleteRecursively(extractedWorld.getParent());
             }
@@ -146,24 +186,10 @@ public class DeploymentManager {
         }
     }
 
-    /**
-     * Builds the start command array from the server.jar in the server directory.
-     * Looks for 'start.sh' first; falls back to running a jar named 'server.jar'.
-     */
-    private String[] buildStartCommand(Path serverDir) {
-        // Prefer a start script if one exists
-        Path startScript = serverDir.resolve("start.sh");
-        if (startScript.toFile().exists()) {
-            return new String[]{"bash", startScript.toAbsolutePath().toString()};
-        }
-        // Default: java -jar server.jar nogui
-        return new String[]{"java", "-jar", serverDir.resolve("server.jar").toAbsolutePath().toString(), "nogui"};
-    }
-
-    private Path resolveServerDirectory(VersionEntry version) {
-        Path dir = Path.of(version.getDirectory());
+    private Path resolveBackendDirectory() {
+        Path dir = Path.of(config.getBackendDirectory());
         if (dir.isAbsolute()) return dir;
-        // Relative to plugin data directory's parent (the proxy root)
+        // Relative to the plugin's data directory parent (the proxy root)
         return dataDirectory.getParent().resolve(dir);
     }
 

@@ -18,6 +18,14 @@ public class PluginConfig {
     private final Logger logger;
     private final Path dataDirectory;
 
+    // Global settings (config.yml)
+    private String backendDirectory = "servers/backend";
+    private int backendPort = 25566;
+    private boolean onlineMode = false;
+    private String levelName = "world";
+    private String readinessPattern = "Done (";
+    private long startupTimeoutSeconds = 120;
+
     private Map<String, VersionEntry> versions = new LinkedHashMap<>();
     private Map<String, MapEntry> maps = new LinkedHashMap<>();
 
@@ -27,9 +35,29 @@ public class PluginConfig {
     }
 
     public void load() throws IOException {
+        loadGlobalConfig();
         loadVersions();
         loadMaps();
         validateMapVersionReferences();
+    }
+
+    private void loadGlobalConfig() throws IOException {
+        Path path = dataDirectory.resolve("config.yml");
+        copyDefaultIfAbsent("config.yml", path);
+
+        Yaml yaml = new Yaml();
+        try (InputStream in = Files.newInputStream(path)) {
+            Map<String, Object> root = yaml.load(in);
+            if (root == null) return;
+            backendDirectory = getString(root, "backendDirectory", backendDirectory);
+            backendPort = getInt(root, "backendPort", backendPort);
+            onlineMode = getBool(root, "onlineMode", onlineMode);
+            levelName = getString(root, "levelName", levelName);
+            readinessPattern = getString(root, "readinessPattern", readinessPattern);
+            startupTimeoutSeconds = getLong(root, "startupTimeoutSeconds", startupTimeoutSeconds);
+        }
+        logger.info("Loaded global config: backend=" + backendDirectory
+                + " port=" + backendPort + " readiness='" + readinessPattern + "'");
     }
 
     private void loadVersions() throws IOException {
@@ -48,13 +76,12 @@ public class PluginConfig {
                 String id = entry.getKey();
                 @SuppressWarnings("unchecked")
                 Map<String, Object> data = (Map<String, Object>) entry.getValue();
-                String directory = (String) data.get("directory");
-                String serverName = (String) data.get("serverName");
-                if (directory == null || serverName == null) {
-                    logger.warning("Version '" + id + "' is missing 'directory' or 'serverName' — skipping.");
+                String downloadUrl = (String) data.get("downloadUrl");
+                if (downloadUrl == null) {
+                    logger.warning("Version '" + id + "' is missing 'downloadUrl' — skipping.");
                     continue;
                 }
-                versions.put(id, new VersionEntry(id, directory, serverName));
+                versions.put(id, new VersionEntry(id, downloadUrl));
             }
         }
         logger.info("Loaded " + versions.size() + " version(s).");
@@ -114,21 +141,19 @@ public class PluginConfig {
         }
     }
 
-    public Map<String, VersionEntry> getVersions() {
-        return Collections.unmodifiableMap(versions);
-    }
+    // ─── Accessors ────────────────────────────────────────────────────────────
 
-    public Map<String, MapEntry> getMaps() {
-        return Collections.unmodifiableMap(maps);
-    }
+    public String getBackendDirectory() { return backendDirectory; }
+    public int getBackendPort() { return backendPort; }
+    public boolean isOnlineMode() { return onlineMode; }
+    public String getLevelName() { return levelName; }
+    public String getReadinessPattern() { return readinessPattern; }
+    public long getStartupTimeoutSeconds() { return startupTimeoutSeconds; }
 
-    public VersionEntry getVersion(String id) {
-        return versions.get(id);
-    }
-
-    public MapEntry getMap(String id) {
-        return maps.get(id);
-    }
+    public Map<String, VersionEntry> getVersions() { return Collections.unmodifiableMap(versions); }
+    public Map<String, MapEntry> getMaps() { return Collections.unmodifiableMap(maps); }
+    public VersionEntry getVersion(String id) { return versions.get(id); }
+    public MapEntry getMap(String id) { return maps.get(id); }
 
     public List<MapEntry> getMapsForVersion(String versionId) {
         List<MapEntry> result = new ArrayList<>();
@@ -136,5 +161,27 @@ public class PluginConfig {
             if (m.getVersion().equals(versionId)) result.add(m);
         }
         return result;
+    }
+
+    // ─── YAML helpers ────────────────────────────────────────────────────────
+
+    private String getString(Map<String, Object> map, String key, String def) {
+        Object v = map.get(key);
+        return v instanceof String s ? s : def;
+    }
+
+    private int getInt(Map<String, Object> map, String key, int def) {
+        Object v = map.get(key);
+        return v instanceof Number n ? n.intValue() : def;
+    }
+
+    private long getLong(Map<String, Object> map, String key, long def) {
+        Object v = map.get(key);
+        return v instanceof Number n ? n.longValue() : def;
+    }
+
+    private boolean getBool(Map<String, Object> map, String key, boolean def) {
+        Object v = map.get(key);
+        return v instanceof Boolean b ? b : def;
     }
 }

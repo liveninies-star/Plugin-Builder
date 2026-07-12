@@ -1,0 +1,14 @@
+# Define each supported Minecraft version and the download URL of its
+# official Vanilla server JAR.
+# The plugin will download this JAR, run it once to generate required files,
+# then use it as the active backend server.
+
+versions:
+  1.21.4:
+    downloadUrl: "https://piston-data.mojang.com/v1/objects/4707d00eb834b446575d89a61a11b5d548d8c001/server.jar"
+
+  1.20.1:
+    downloadUrl: "https://piston-data.mojang.com/v1/objects/84194a2f286ef7c14ed7ce0090dba59902951553/server.jar"
+
+  1.16.5:
+    downloadUrl: "https://launcher.mojang.com/v1/objects/1b557e7b033b583cd9f66746b7a9ab1ec1673ced/server.jar"

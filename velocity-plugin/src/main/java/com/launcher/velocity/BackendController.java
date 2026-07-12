@@ -1,6 +1,8 @@
 package com.launcher.velocity;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
@@ -10,13 +12,20 @@ import java.util.logging.Logger;
 
 /**
  * Manages the backend Minecraft server as a child Java process.
- * Responsible only for process lifecycle — start, stop, force-kill,
- * readiness detection and stdin command dispatch.
- * No deployment, GUI or download logic belongs here.
+ *
+ * Responsible only for process lifecycle:
+ *   - starting the server
+ *   - detecting readiness via a configurable stdout pattern
+ *   - stopping gracefully (stop command → timeout → force kill)
+ *   - force-killing
+ *   - sending stdin commands
+ *   - tracking the active version id
+ *
+ * No deployment, downloading, archive extraction, world replacement,
+ * GUI logic or configuration belongs here.
  */
 public class BackendController {
 
-    private static final String READY_MARKER = "Done (";
     private static final int GRACEFUL_STOP_TIMEOUT_SECONDS = 30;
 
     private final Logger logger;
@@ -30,27 +39,30 @@ public class BackendController {
     }
 
     /**
-     * Starts the Minecraft server located in the given directory.
-     * Blocks until the server signals it is ready to accept connections,
-     * or until an error occurs.
+     * Starts the backend server and blocks until it signals readiness or fails.
      *
-     * @param serverDirectory  absolute path to the server folder
-     * @param versionId        logical version identifier (for tracking)
-     * @param startCommand     command array to launch the server (e.g. ["java", "-jar", "server.jar", "nogui"])
+     * @param serverDirectory    the server folder to run from
+     * @param versionId          logical version identifier (for tracking)
+     * @param command            command array (e.g. ["java", "-jar", "server.jar", "nogui"])
+     * @param readinessPattern   substring that, when found in stdout, marks the server as ready
+     * @param timeoutSeconds     how long to wait for readiness before giving up
      * @throws IOException          if the process cannot be started
-     * @throws InterruptedException if the calling thread is interrupted while waiting
+     * @throws InterruptedException if the calling thread is interrupted
+     * @throws IllegalStateException if a server is already running
      */
-    public void start(Path serverDirectory, String versionId, String[] startCommand)
+    public void start(Path serverDirectory, String versionId, String[] command,
+                      String readinessPattern, long timeoutSeconds)
             throws IOException, InterruptedException {
 
         if (isRunning()) {
-            throw new IllegalStateException("Backend is already running. Stop it before starting again.");
+            throw new IllegalStateException(
+                    "Backend is already running. Stop it before starting again.");
         }
 
         logger.info("[BackendController] Starting backend version '" + versionId
-                + "' from " + serverDirectory);
+                + "' from " + serverDirectory + " (waiting for '" + readinessPattern + "')");
 
-        ProcessBuilder pb = new ProcessBuilder(startCommand);
+        ProcessBuilder pb = new ProcessBuilder(command);
         pb.directory(serverDirectory.toFile());
         pb.redirectErrorStream(true);
 
@@ -59,23 +71,33 @@ public class BackendController {
         ready.set(false);
         activeVersion.set(versionId);
 
-        // Read stdout in a dedicated thread; detect the ready marker
-        Thread reader = new Thread(() -> readOutput(p), "backend-stdout-reader");
+        // Read stdout in a background thread; flag ready when the pattern is seen
+        Thread reader = new Thread(
+                () -> readOutput(p, readinessPattern),
+                "backend-stdout-reader");
         reader.setDaemon(true);
         reader.start();
 
-        // Wait for the ready signal (reader sets ready=true and notifies)
+        // Wait for readiness or process exit, up to timeout
+        long deadline = System.currentTimeMillis() + timeoutSeconds * 1000L;
         synchronized (ready) {
             while (!ready.get() && p.isAlive()) {
-                ready.wait(500);
+                long remaining = deadline - System.currentTimeMillis();
+                if (remaining <= 0) break;
+                ready.wait(Math.min(remaining, 500));
             }
         }
 
-        if (!p.isAlive()) {
+        if (!ready.get()) {
+            // Timed out or process died
+            boolean alive = p.isAlive();
+            if (alive) p.destroyForcibly();
             process.set(null);
             activeVersion.set(null);
-            throw new IOException("Backend process exited before becoming ready (exit code "
-                    + p.exitValue() + ").");
+            String reason = alive
+                    ? "timed out after " + timeoutSeconds + "s waiting for readiness pattern"
+                    : "exited before becoming ready (exit code " + p.exitValue() + ")";
+            throw new IOException("Backend failed to start: " + reason);
         }
 
         logger.info("[BackendController] Backend version '" + versionId + "' is ready.");
@@ -89,8 +111,7 @@ public class BackendController {
         Process p = process.get();
         if (p == null || !p.isAlive()) {
             logger.info("[BackendController] No running backend to stop.");
-            process.set(null);
-            ready.set(false);
+            clearState();
             return;
         }
 
@@ -104,9 +125,7 @@ public class BackendController {
             p.waitFor(5, TimeUnit.SECONDS);
         }
 
-        process.set(null);
-        ready.set(false);
-        activeVersion.set(null);
+        clearState();
         logger.info("[BackendController] Backend stopped.");
     }
 
@@ -120,13 +139,11 @@ public class BackendController {
             p.destroyForcibly();
             p.waitFor(5, TimeUnit.SECONDS);
         }
-        process.set(null);
-        ready.set(false);
-        activeVersion.set(null);
+        clearState();
     }
 
     /**
-     * Sends a command string to the backend's standard input.
+     * Sends a newline-terminated command to the backend's standard input.
      */
     public void sendCommand(String command) {
         Process p = process.get();
@@ -136,7 +153,8 @@ public class BackendController {
             stdin.write((command + "\n").getBytes());
             stdin.flush();
         } catch (IOException e) {
-            logger.warning("[BackendController] Failed to send command '" + command + "': " + e.getMessage());
+            logger.warning("[BackendController] Failed to send command '" + command
+                    + "': " + e.getMessage());
         }
     }
 
@@ -153,12 +171,15 @@ public class BackendController {
         return activeVersion.get();
     }
 
-    private void readOutput(Process p) {
-        try (var reader = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream()))) {
+    // ─── Private ─────────────────────────────────────────────────────────────
+
+    private void readOutput(Process p, String readinessPattern) {
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(p.getInputStream()))) {
             String line;
             while ((line = reader.readLine()) != null) {
                 logger.info("[Backend] " + line);
-                if (!ready.get() && line.contains(READY_MARKER)) {
+                if (!ready.get() && line.contains(readinessPattern)) {
                     synchronized (ready) {
                         ready.set(true);
                         ready.notifyAll();
@@ -168,10 +189,16 @@ public class BackendController {
         } catch (IOException e) {
             logger.warning("[BackendController] stdout reader error: " + e.getMessage());
         } finally {
-            // If the process ends without ever signalling ready, wake up any waiting thread
+            // Wake any thread waiting for readiness in case the process died early
             synchronized (ready) {
                 ready.notifyAll();
             }
         }
+    }
+
+    private void clearState() {
+        process.set(null);
+        ready.set(false);
+        activeVersion.set(null);
     }
 }

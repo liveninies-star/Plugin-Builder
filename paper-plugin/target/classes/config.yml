@@ -1,0 +1,42 @@
+# Paper plugin configuration
+# The velocity-server entry must match the registered server name in velocity.toml.
+velocity-server: "lobby"
+
+# The registered server name of the backend game server in velocity.toml.
+# Used by the join button to connect players.
+backend-server: "game"
+
+# Inventory slot for the join button (0-based).
+join-button-slot: 4
+
+# Inventory slot for the version/map selector button.
+version-selector-slot: 2
+
+# Inventory titles (supports & color codes)
+main-menu-title: "&8Launcher"
+version-menu-title: "&8Select Version"
+map-menu-title: "&8Select Map"
+
+# Number of rows in the main menu (1-6)
+main-menu-rows: 3
+
+# Maps available in the GUI.
+# These must match the map IDs defined in the Velocity plugin's maps.yml.
+# Only 'displayName', 'description' and 'version' are needed here for the GUI.
+# Download URLs and resource pack URLs are configured in the Velocity plugin only.
+
+maps:
+  skyblock-1.21.4:
+    displayName: "Skyblock"
+    description: "Classic Skyblock on 1.21.4"
+    version: "1.21.4"
+
+  adventure-1.20.1:
+    displayName: "Adventure Map"
+    description: "A custom adventure map on 1.20.1"
+    version: "1.20.1"
+
+  survival-1.16.5:
+    displayName: "Old Survival World"
+    description: "Classic survival world on 1.16.5"
+    version: "1.16.5"

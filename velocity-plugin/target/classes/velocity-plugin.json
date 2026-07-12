@@ -1,0 +1,1 @@
+{"id":"launcher-velocity","name":"Launcher Velocity","version":"1.0.0","description":"Backend server management and deployment","authors":["launcher"],"dependencies":[],"main":"com.launcher.velocity.LauncherPlugin"}

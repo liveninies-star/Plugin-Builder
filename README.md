@@ -1,13 +1,37 @@
 # Launcher Plugins
 
-Two Minecraft plugins that turn your private network into a map launcher — switch between Minecraft versions and custom maps from an in-game inventory GUI without touching any files manually.
+Two Minecraft plugins that turn your private network into a map launcher — switch between Minecraft versions and custom maps from an in-game inventory GUI without manually stopping servers, replacing worlds or changing resource packs.
+
+## Compiled JARs
+
+Ready-to-install JARs are in the `output/` folder:
+
+```
+output/
+  launcher-velocity-1.0.0.jar   → copy to Velocity's plugins/ folder
+  launcher-paper-1.0.0.jar      → copy to lobby server's plugins/ folder
+```
+
+---
 
 ## Plugins
 
 | Plugin | Platform | Responsibility |
 |---|---|---|
-| `launcher-velocity` | Velocity | Backend process management, deployment, downloading, archive extraction, world replacement, resource pack config |
+| `launcher-velocity` | Velocity | Backend process management, version installation, deployment, downloading, archive extraction, world replacement, resource pack config |
 | `launcher-paper` | Paper (lobby only) | Inventory GUI, GUI item configuration commands, forwards deployment requests to Velocity |
+
+---
+
+## Network Layout
+
+```
+servers/
+  lobby/        ← permanent, never modified by the plugin
+  backend/      ← managed dynamically by the Velocity plugin
+```
+
+The backend directory is continuously rebuilt whenever a different Minecraft version is needed. There are no per-version server folders.
 
 ---
 
@@ -15,28 +39,31 @@ Two Minecraft plugins that turn your private network into a map launcher — swi
 
 1. Player right-clicks the **compass** in the lobby → opens the launcher menu
 2. Player clicks **Select Version & Map** → picks a Minecraft version → picks a map
-3. Paper plugin sends a deploy request to the Velocity plugin via plugin messaging
-4. Velocity orchestrates the full deployment: stops backend → downloads ZIP → extracts world → replaces world → configures resource pack → starts backend
-5. Player clicks the **Join Server** button (completely separate from deployment) to connect to the running backend
+3. Paper plugin forwards the deploy request to Velocity via plugin messaging
+4. Velocity checks whether the required Minecraft version is already installed:
+   - **Not installed** → installs it first (download Vanilla server JAR → first-run init → apply config → atomic swap)
+   - **Already installed** → skips version installation
+5. Velocity runs the map deployment: stop backend → download ZIP → extract world → replace world → configure resource pack → start backend
+6. Player clicks the **Join Server** button (independent of deployment) to connect
 
 Players are never transferred automatically. They stay in the lobby and join manually when ready.
 
 ---
 
-## Building
+## Building from Source
 
-Requires Java 17+ and Gradle.
+Requires Java 17+ and Maven.
 
 ```bash
 # Build Velocity plugin
 cd velocity-plugin
-./gradlew jar
-# Output: build/libs/launcher-velocity-1.0.0.jar
+mvn package
+# Output: target/launcher-velocity-1.0.0.jar
 
 # Build Paper plugin
 cd paper-plugin
-./gradlew jar
-# Output: build/libs/launcher-paper-1.0.0.jar
+mvn package
+# Output: target/launcher-paper-1.0.0.jar
 ```
 
 ---
@@ -45,37 +72,51 @@ cd paper-plugin
 
 ### Velocity plugin
 
-1. Copy `launcher-velocity-1.0.0.jar` into your Velocity `plugins/` folder.
-2. Start Velocity once to generate config files in `plugins/launcher-velocity/`.
-3. Edit `plugins/launcher-velocity/versions.yml` — define your Minecraft versions.
-4. Edit `plugins/launcher-velocity/maps.yml` — define your maps.
+1. Copy `output/launcher-velocity-1.0.0.jar` to your Velocity `plugins/` folder.
+2. Start Velocity once — config files are generated in `plugins/launcher-velocity/`.
+3. Edit the three config files (see below).
 
 ### Paper plugin (lobby only)
 
-1. Copy `launcher-paper-1.0.0.jar` into your lobby server's `plugins/` folder.
-2. Start the lobby server once to generate `plugins/LauncherPaper/config.yml`.
-3. Edit `config.yml` — mirror the map/version display data from the Velocity config.
-
-> The Paper plugin only needs `displayName`, `description`, and `version` for each map.
-> Download URLs and resource pack URLs stay in the Velocity plugin's `maps.yml` only.
+1. Copy `output/launcher-paper-1.0.0.jar` to your lobby server's `plugins/` folder.
+2. Start the lobby server once — `plugins/LauncherPaper/config.yml` is generated.
+3. Edit `config.yml` — add your map list (display info only; download URLs live in Velocity).
 
 ---
 
 ## Velocity Configuration
 
-### `versions.yml`
+### `config.yml` — global settings
+
+```yaml
+backendDirectory: servers/backend   # path to the single backend dir (relative or absolute)
+backendPort: 25566                  # backend listens here; Velocity connects to this
+onlineMode: false                   # typically false — Velocity handles auth
+levelName: world
+
+# Pattern matched against server stdout to detect readiness.
+# Update this for future Minecraft versions if the startup message changes.
+readinessPattern: "Done ("
+startupTimeoutSeconds: 120
+```
+
+### `versions.yml` — Minecraft versions
 
 ```yaml
 versions:
   1.21.4:
-    directory: servers/1.21.4   # relative to Velocity's working directory, or absolute
-    serverName: game-1.21.4     # the server name registered in velocity.toml
+    downloadUrl: "https://piston-data.mojang.com/v1/objects/4707d00eb834b446575d89a61a11b5d548d8c001/server.jar"
+
   1.20.1:
-    directory: servers/1.20.1
-    serverName: game-1.20.1
+    downloadUrl: "https://piston-data.mojang.com/v1/objects/84194a2f286ef7c14ed7ce0090dba59902951553/server.jar"
+
+  1.16.5:
+    downloadUrl: "https://launcher.mojang.com/v1/objects/1b557e7b033b583cd9f66746b7a9ab1ec1673ced/server.jar"
 ```
 
-### `maps.yml`
+You can use any URL that serves a runnable Vanilla server JAR. The plugin just downloads it and names it `server.jar`.
+
+### `maps.yml` — available maps
 
 ```yaml
 maps:
@@ -84,7 +125,8 @@ maps:
     description: "Classic Skyblock on 1.21.4"
     version: "1.21.4"
     downloadUrl: "https://example.com/maps/skyblock.zip"
-    resourcePackUrl: ""           # leave empty to clear resource pack
+    resourcePackUrl: ""           # omit or leave empty to clear resource pack
+
   adventure-1.20.1:
     displayName: "Adventure Map"
     description: "A custom adventure map"
@@ -95,26 +137,7 @@ maps:
 
 ---
 
-## Server Start Command
-
-The Velocity plugin looks for a `start.sh` in the server directory first. If found, it runs `bash start.sh`. Otherwise it runs:
-
-```
-java -jar <serverDir>/server.jar nogui
-```
-
-**Recommended:** create a `start.sh` in each version folder with your preferred JVM flags:
-
-```bash
-#!/bin/bash
-java -Xms2G -Xmx4G -jar server.jar nogui
-```
-
----
-
-## Paper Configuration
-
-### `config.yml`
+## Paper Configuration (`config.yml`)
 
 ```yaml
 velocity-server: "lobby"       # server name in velocity.toml where Velocity runs
@@ -124,6 +147,7 @@ version-selector-slot: 2
 main-menu-title: "&8Launcher"
 main-menu-rows: 3
 
+# Maps shown in the GUI — only display info; download URLs stay in Velocity.
 maps:
   skyblock-1.21.4:
     displayName: "Skyblock"
@@ -137,85 +161,93 @@ maps:
 
 ---
 
-## GUI Item Configuration Commands
+## Version Installation Flow
 
-All GUI items (map icons, version icons, join button) are configurable in-game. Changes are saved immediately to `gui-items.yml`.
+When a map requires a version that isn't currently installed:
 
-```
-/launcher map <mapId> material <MATERIAL>
-/launcher map <mapId> name <display name with &colors>
-/launcher map <mapId> lore <line 1> | <line 2> | <line 3>
+1. Prepare a fresh temporary directory (`backend-install-<version>/`)
+2. Download the Vanilla server JAR → rename to `server.jar`
+3. Write `eula.txt` with `eula=true`
+4. Start the server once — Minecraft generates its required files
+5. Wait for the readiness pattern in stdout (configurable, default: `Done (`)
+6. Stop the server cleanly
+7. Apply universal backend config to `server.properties` (IP, port, online-mode, level-name)
+8. Atomically replace the backend directory: delete old → rename temp into place
+9. Record the installed version
 
-/launcher version <versionId> material <MATERIAL>
-/launcher version <versionId> name <display name>
-/launcher version <versionId> lore <line 1> | <line 2>
-
-/launcher join material <MATERIAL>
-/launcher join name <display name>
-/launcher join lore <line 1> | <line 2>
-
-/launcher reload
-```
-
-**Examples:**
-
-```
-/launcher map skyblock-1.21.4 material GRASS_BLOCK
-/launcher map skyblock-1.21.4 name &aSkyblock
-/launcher map skyblock-1.21.4 lore &7Classic skyblock survival | &eClick to deploy
-/launcher version 1.21.4 material DIAMOND_SWORD
-/launcher join material NETHER_STAR
-/launcher join name &aJoin Server
-```
+If any step fails, the temp directory is cleaned and the existing backend is left untouched.
 
 ---
 
 ## Archive Structure Detection
 
-The plugin handles any reasonable ZIP layout automatically:
+The plugin handles any reasonable ZIP layout:
 
 ```
 Map/world/level.dat          ✓
-Adventure/region/level.dat   ✓  
+Adventure/region/level.dat   ✓
 Anything/Anything/level.dat  ✓
 world/level.dat              ✓
 ```
 
-It searches recursively for `level.dat` and uses its parent directory as the world root. The result is always placed as `<serverDir>/world/`.
+It searches recursively for `level.dat` and uses its parent directory as the world root. Result is always placed as `<backendDir>/world/`.
 
 ---
 
-## Deployment Flow
+## GUI Item Configuration Commands
 
-Each deployment (even for the same map) runs the full sequence:
+All GUI items are configurable in-game. Changes are saved immediately.
 
-1. Acquire deployment lock (reject concurrent requests)
-2. Stop the backend server gracefully (`stop` command → 30s timeout → force kill)
-3. Download the map ZIP to a temp file
-4. Extract the ZIP, detect the world directory (`level.dat` search)
-5. Remove old `world/` from the server directory
-6. Copy the new world into `world/`
-7. Update `server.properties` resource pack URL (or clear it)
-8. Start the backend server
-9. Wait for `Done (` in server stdout (readiness detection)
-10. Release deployment lock
-11. Notify players
+```
+/launcher map <id> material <MATERIAL>
+/launcher map <id> name <text with &colors>
+/launcher map <id> lore <line 1> | <line 2> | <line 3>
 
-Temp files (ZIP + extraction folder) are always cleaned up, even on failure.
+/launcher version <id> material <MATERIAL>
+/launcher version <id> name <text>
+/launcher version <id> lore <line 1> | <line 2>
+
+/launcher join material <MATERIAL>
+/launcher join name <text>
+/launcher join lore <line 1> | <line 2>
+
+/launcher reload
+```
 
 ---
 
 ## Plugin Messaging Channel
 
 - Channel: `launcher:main`
-- Paper → Velocity subchannel `Deploy`: triggers a deployment
-- Paper → Velocity subchannel `Status`: requests current backend status
+- Subchannel `Deploy` (Paper → Velocity): triggers deployment for a map ID
+- Subchannel `Status` (Paper → Velocity): requests current backend status
 
 ---
 
-## Notes
+## Deployment vs. Join
 
-- The join button sends players directly to `backend-server` via the BungeeCord `Connect` subchannel. Make sure that server name matches `velocity.toml`.
-- Deployment is locked — only one can run at a time. A second request while one is in progress is rejected with a message to the requester.
-- If deployment fails at any step, the lock is released, temp files are cleaned, and players are notified. The plugin never gets stuck in a permanently locked state.
-- The compass given on join is how players open the menu. Customize or remove this in `LobbyPlugin.java` if you want a different trigger.
+These are completely separate:
+
+| | Deploy button (map icons) | Join button |
+|---|---|---|
+| What it does | Installs version (if needed) + deploys map | Connects player to backend |
+| When to use | When you want to switch maps | After deployment completes |
+| Auto-transfer | Never | N/A — player initiates |
+
+---
+
+## velocity.toml Notes
+
+The backend server entry in `velocity.toml` must remain stable — you do not create new entries per version. Only the backend directory contents change. Example:
+
+```toml
+[servers]
+lobby = "127.0.0.1:25565"
+game = "127.0.0.1:25566"   # backendPort in config.yml
+
+[forced-hosts]
+# ...
+
+[try]
+# ...
+```

@@ -6,7 +6,7 @@ import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.connection.PluginMessageEvent;
 import com.velocitypowered.api.event.proxy.ProxyInitializeEvent;
 import com.velocitypowered.api.event.proxy.ProxyShutdownEvent;
-import com.velocitypowered.api.messaging.LegacyChannelIdentifier;
+import com.velocitypowered.api.proxy.messages.LegacyChannelIdentifier;
 import com.velocitypowered.api.plugin.Plugin;
 import com.velocitypowered.api.plugin.annotation.DataDirectory;
 import com.velocitypowered.api.proxy.ProxyServer;
@@ -38,6 +38,7 @@ public class LauncherPlugin {
 
     private PluginConfig config;
     private BackendController backendController;
+    private VersionInstaller versionInstaller;
     private DeploymentManager deploymentManager;
 
     @Inject
@@ -66,9 +67,12 @@ public class LauncherPlugin {
         WorldReplacer worldReplacer = new WorldReplacer(logger);
         ResourcePackConfigurator resourcePackConfigurator = new ResourcePackConfigurator(logger);
 
+        versionInstaller = new VersionInstaller(logger, downloader, backendController);
+
         deploymentManager = new DeploymentManager(
                 logger, proxy, config,
-                backendController, downloader, extractor,
+                backendController, versionInstaller,
+                downloader, extractor,
                 worldReplacer, resourcePackConfigurator,
                 dataDirectory
         );
@@ -97,13 +101,14 @@ public class LauncherPlugin {
         event.setResult(PluginMessageEvent.ForwardResult.handled());
 
         try {
-            DataInputStream in = new DataInputStream(new ByteArrayInputStream(event.getData()));
+            DataInputStream in = new DataInputStream(
+                    new ByteArrayInputStream(event.getData()));
             String subchannel = in.readUTF();
 
             switch (subchannel) {
                 case "Deploy" -> handleDeploy(in);
-                case "Status" -> handleStatus(in);
-                default -> logger.warning("Unknown subchannel: " + subchannel);
+                case "Status"  -> handleStatus(in);
+                default -> logger.warning("Unknown subchannel from Paper: " + subchannel);
             }
         } catch (IOException e) {
             logger.warning("Failed to read plugin message: " + e.getMessage());
@@ -114,8 +119,7 @@ public class LauncherPlugin {
         String mapId = in.readUTF();
         String playerUuidStr = in.readUTF();
         UUID playerUuid = UUID.fromString(playerUuidStr);
-
-        logger.info("Received deploy request for map '" + mapId + "' from player " + playerUuid);
+        logger.info("Deploy request for map '" + mapId + "' from " + playerUuid);
         deploymentManager.deploy(mapId, playerUuid);
     }
 
@@ -126,27 +130,23 @@ public class LauncherPlugin {
         boolean running = backendController.isRunning();
         boolean deploying = deploymentManager.isDeploying();
         String activeVersion = backendController.getActiveVersion();
+        String installedVersion = versionInstaller.getInstalledVersion();
 
         proxy.getPlayer(playerUuid).ifPresent(p -> {
             if (deploying) {
-                p.sendMessage(Component.text("A deployment is currently in progress.", NamedTextColor.YELLOW));
+                p.sendMessage(Component.text(
+                        "A deployment is currently in progress.", NamedTextColor.YELLOW));
             } else if (running) {
-                p.sendMessage(Component.text("Backend is running: " + activeVersion, NamedTextColor.GREEN));
+                p.sendMessage(Component.text(
+                        "Backend running: Minecraft " + activeVersion, NamedTextColor.GREEN));
+            } else if (installedVersion != null) {
+                p.sendMessage(Component.text(
+                        "Backend stopped. Installed: Minecraft " + installedVersion,
+                        NamedTextColor.GRAY));
             } else {
-                p.sendMessage(Component.text("No backend server is currently running.", NamedTextColor.RED));
+                p.sendMessage(Component.text(
+                        "No backend server installed.", NamedTextColor.RED));
             }
         });
-    }
-
-    public BackendController getBackendController() {
-        return backendController;
-    }
-
-    public DeploymentManager getDeploymentManager() {
-        return deploymentManager;
-    }
-
-    public PluginConfig getPluginConfig() {
-        return config;
     }
 }

@@ -1,0 +1,11 @@
+com/launcher/velocity/DownloadManager.class
+com/launcher/velocity/LauncherPlugin.class
+com/launcher/velocity/ResourcePackConfigurator.class
+com/launcher/velocity/ArchiveExtractor.class
+com/launcher/velocity/DeploymentManager.class
+com/launcher/velocity/VersionInstaller.class
+com/launcher/velocity/config/MapEntry.class
+com/launcher/velocity/config/PluginConfig.class
+com/launcher/velocity/BackendController.class
+com/launcher/velocity/WorldReplacer.class
+com/launcher/velocity/config/VersionEntry.class

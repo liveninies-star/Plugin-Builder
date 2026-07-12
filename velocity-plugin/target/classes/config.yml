@@ -1,0 +1,25 @@
+# Velocity plugin global configuration
+
+# Path to the single permanent backend server directory.
+# May be relative to Velocity's working directory or absolute.
+backendDirectory: servers/backend
+
+# Port the backend server listens on.
+# Velocity connects to this port; it does not need to be a public port.
+backendPort: 25566
+
+# Whether the backend server runs in online-mode.
+# Typically false since Velocity handles authentication.
+onlineMode: false
+
+# The world/level name configured in the backend server.
+levelName: world
+
+# Regex or literal substring that indicates the backend server has finished
+# initializing and is ready to accept connections.
+# This pattern is matched against each line of server stdout.
+readinessPattern: "Done ("
+
+# Maximum time in seconds to wait for the backend server to become ready
+# during normal startup and during version installation.
+startupTimeoutSeconds: 120
