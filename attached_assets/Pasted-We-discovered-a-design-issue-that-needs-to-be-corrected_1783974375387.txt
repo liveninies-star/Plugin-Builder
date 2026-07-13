@@ -1,0 +1,75 @@
+We discovered a design issue that needs to be corrected.
+
+The Velocity plugin is the authoritative source of all deployment data. It owns:
+- versions.yml
+- maps.yml
+- all download URLs
+- resource pack URLs
+- version compatibility
+- deployment logic
+
+The Paper plugin should NOT maintain its own independent copy of maps or versions.
+
+Right now the Paper plugin has its own maps section in config.yml, which can become out of sync with the Velocity plugin. We already observed this in practice:
+- Adding a new map only to the Velocity plugin does not make it appear in the GUI.
+- The Paper command `/launcher map <TAB>` only lists maps from its own config instead of the Velocity plugin.
+- This creates duplicate configuration and forces the administrator to edit two different files for the same information.
+
+We want to redesign this.
+
+Requirements:
+
+1. The Velocity plugin becomes the SINGLE source of truth.
+
+2. The Paper plugin must obtain its map/version information from the Velocity plugin instead of maintaining its own copy.
+
+3. There must never be two independent configurations for maps or versions.
+
+4. Adding a new version or map should require editing ONLY:
+   - plugins/launcher-velocity/versions.yml
+   - plugins/launcher-velocity/maps.yml
+
+5. The Paper plugin should automatically use whatever the Velocity plugin provides.
+
+6. GUI generation must use the synchronized data coming from Velocity.
+
+7. Commands such as:
+   - `/launcher map`
+   - `/launcher version`
+   - tab completion
+   - GUI generation
+   - validation
+
+   must all operate on the synchronized data rather than a local duplicate.
+
+8. Do NOT duplicate download URLs or deployment data inside the Paper plugin.
+
+9. The Paper plugin should remain responsible only for presentation (GUI), player interaction, and forwarding requests to Velocity. It should not own deployment metadata.
+
+10. The Velocity plugin remains responsible for:
+    - versions
+    - maps
+    - version compatibility
+    - download URLs
+    - resource pack URLs
+    - deployment
+    - deployment validation
+
+11. If additional synchronization or caching is needed, implement it in a clean and robust way, but keep Velocity as the authoritative owner. The Paper plugin must never become another source of truth. Any cached data in the Paper plugin should simply be a synchronized copy supplied by Velocity.
+
+12. The synchronization should be automatic. Administrators should never have to maintain two separate map/version lists.
+
+13. Existing deployment behaviour must remain unchanged. Only the ownership of configuration/data should change.
+
+14. Do not redesign the architecture beyond this synchronization improvement. Keep the existing deployment pipeline intact.
+
+15. After completing the implementation, update `README.md` so it accurately documents the new architecture. The documentation must clearly state that:
+    - `versions.yml` is configured only in the Velocity plugin.
+    - `maps.yml` is configured only in the Velocity plugin.
+    - The Paper plugin no longer maintains its own map/version definitions.
+    - The lobby GUI, commands, validation and tab completion automatically synchronize from the Velocity plugin.
+    - Administrators only edit the Velocity plugin when adding or removing versions and maps.
+
+16. After updating the documentation, compile both plugins and place the finished JAR files into the `output/` folder as before.
+
+This change is intended only to eliminate duplicated configuration and ensure the lobby GUI, commands, and behavior always reflect the authoritative data owned by the Velocity plugin.

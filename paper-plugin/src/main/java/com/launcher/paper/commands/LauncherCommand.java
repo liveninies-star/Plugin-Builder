@@ -1,6 +1,7 @@
 package com.launcher.paper.commands;
 
 import com.launcher.paper.GuiConfig;
+import com.launcher.paper.SyncState;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.command.Command;
@@ -11,11 +12,14 @@ import org.bukkit.command.TabCompleter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
  * /launcher command — configure GUI items for maps, versions and the join button.
+ *
+ * Map and version IDs are validated against the live SyncState, which is
+ * automatically kept in sync with the Velocity plugin's authoritative catalogue.
+ * No local duplicate list is maintained here.
  *
  * Usage:
  *   /launcher map <mapId> material <MATERIAL>
@@ -32,13 +36,11 @@ import java.util.stream.Collectors;
 public class LauncherCommand implements CommandExecutor, TabCompleter {
 
     private final GuiConfig guiConfig;
-    private final Set<String> validMapIds;
-    private final Set<String> validVersionIds;
+    private final SyncState syncState;
 
-    public LauncherCommand(GuiConfig guiConfig, Set<String> validMapIds, Set<String> validVersionIds) {
+    public LauncherCommand(GuiConfig guiConfig, SyncState syncState) {
         this.guiConfig = guiConfig;
-        this.validMapIds = validMapIds;
-        this.validVersionIds = validVersionIds;
+        this.syncState = syncState;
     }
 
     @Override
@@ -54,8 +56,9 @@ public class LauncherCommand implements CommandExecutor, TabCompleter {
             case "map" -> {
                 if (args.length < 4) { sendHelp(sender); return true; }
                 String mapId = args[1];
-                if (!validMapIds.contains(mapId)) {
-                    sender.sendMessage(ChatColor.RED + "Unknown map: " + mapId);
+                if (!syncState.getMapIds().contains(mapId)) {
+                    sender.sendMessage(ChatColor.RED + "Unknown map: " + mapId
+                            + ". Make sure it is defined in the Velocity plugin's maps.yml.");
                     return true;
                 }
                 handleItemConfig(sender, "map", mapId, args[2].toLowerCase(),
@@ -64,8 +67,9 @@ public class LauncherCommand implements CommandExecutor, TabCompleter {
             case "version" -> {
                 if (args.length < 4) { sendHelp(sender); return true; }
                 String versionId = args[1];
-                if (!validVersionIds.contains(versionId)) {
-                    sender.sendMessage(ChatColor.RED + "Unknown version: " + versionId);
+                if (!syncState.getVersionIds().contains(versionId)) {
+                    sender.sendMessage(ChatColor.RED + "Unknown version: " + versionId
+                            + ". Make sure it is defined in the Velocity plugin's versions.yml.");
                     return true;
                 }
                 handleItemConfig(sender, "version", versionId, args[2].toLowerCase(),
@@ -105,8 +109,9 @@ public class LauncherCommand implements CommandExecutor, TabCompleter {
                 sender.sendMessage(ChatColor.GREEN + "Set name for " + type + " '" + id + "'.");
             }
             case "lore" -> {
-                List<String> lines = Arrays.asList(joined.split("\\|"));
-                lines = lines.stream().map(String::trim).collect(Collectors.toList());
+                List<String> lines = Arrays.stream(joined.split("\\|"))
+                        .map(String::trim)
+                        .collect(Collectors.toList());
                 if (type.equals("map")) guiConfig.setMapLore(id, lines);
                 else guiConfig.setVersionLore(id, lines);
                 sender.sendMessage(ChatColor.GREEN + "Set lore for " + type + " '" + id + "' ("
@@ -135,7 +140,8 @@ public class LauncherCommand implements CommandExecutor, TabCompleter {
             }
             case "lore" -> {
                 List<String> lines = Arrays.stream(joined.split("\\|"))
-                        .map(String::trim).collect(Collectors.toList());
+                        .map(String::trim)
+                        .collect(Collectors.toList());
                 guiConfig.setJoinLore(lines);
                 sender.sendMessage(ChatColor.GREEN + "Join button lore set (" + lines.size() + " line(s)).");
             }
@@ -164,9 +170,14 @@ public class LauncherCommand implements CommandExecutor, TabCompleter {
         if (args.length == 1) {
             completions.addAll(List.of("map", "version", "join", "reload"));
         } else if (args.length == 2) {
-            if (args[0].equalsIgnoreCase("map")) completions.addAll(validMapIds);
-            else if (args[0].equalsIgnoreCase("version")) completions.addAll(validVersionIds);
-            else if (args[0].equalsIgnoreCase("join")) completions.addAll(List.of("material", "name", "lore"));
+            // IDs come from SyncState — always reflects Velocity's current catalogue
+            if (args[0].equalsIgnoreCase("map")) {
+                completions.addAll(syncState.getMapIds());
+            } else if (args[0].equalsIgnoreCase("version")) {
+                completions.addAll(syncState.getVersionIds());
+            } else if (args[0].equalsIgnoreCase("join")) {
+                completions.addAll(List.of("material", "name", "lore"));
+            }
         } else if (args.length == 3) {
             if (args[0].equalsIgnoreCase("map") || args[0].equalsIgnoreCase("version")) {
                 completions.addAll(List.of("material", "name", "lore"));

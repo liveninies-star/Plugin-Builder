@@ -16,18 +16,21 @@ import org.bukkit.plugin.java.JavaPlugin;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Manages the main lobby menu and handles all inventory click routing.
- * Opens the main menu on right-click of a compass (or any designated item).
+ * Opens the main menu on right-click of a compass.
  * Routes clicks through: Main Menu → Version Menu → Map Menu → Deploy.
+ *
+ * All version and map data is read live from SyncState, which is kept
+ * up-to-date by the Velocity plugin. GuiManager never holds its own copy.
  */
 public class GuiManager implements Listener {
 
     private final JavaPlugin plugin;
     private final GuiConfig guiConfig;
     private final DeploymentChannel deploymentChannel;
+    private final SyncState syncState;
     private final String backendServer;
 
     // Config values
@@ -38,17 +41,14 @@ public class GuiManager implements Listener {
     private final int joinButtonSlot;
     private final int versionSelectorSlot;
 
-    private final Set<String> versionIds;
-    private final Map<String, List<MapMenu.MapInfo>> mapsByVersion;
-
     public GuiManager(JavaPlugin plugin, GuiConfig guiConfig, DeploymentChannel deploymentChannel,
-                      String backendServer, String mainMenuTitle, String versionMenuTitle,
-                      String mapMenuTitle, int mainMenuRows, int joinButtonSlot,
-                      int versionSelectorSlot, Set<String> versionIds,
-                      Map<String, List<MapMenu.MapInfo>> mapsByVersion) {
+                      SyncState syncState, String backendServer,
+                      String mainMenuTitle, String versionMenuTitle, String mapMenuTitle,
+                      int mainMenuRows, int joinButtonSlot, int versionSelectorSlot) {
         this.plugin = plugin;
         this.guiConfig = guiConfig;
         this.deploymentChannel = deploymentChannel;
+        this.syncState = syncState;
         this.backendServer = backendServer;
         this.mainMenuTitle = mainMenuTitle;
         this.versionMenuTitle = versionMenuTitle;
@@ -56,18 +56,13 @@ public class GuiManager implements Listener {
         this.mainMenuRows = mainMenuRows;
         this.joinButtonSlot = joinButtonSlot;
         this.versionSelectorSlot = versionSelectorSlot;
-        this.versionIds = versionIds;
-        this.mapsByVersion = mapsByVersion;
     }
 
     public void openMainMenu(Player player) {
         Inventory inv = Bukkit.createInventory(null, mainMenuRows * 9,
                 ChatColor.translateAlternateColorCodes('&', mainMenuTitle));
 
-        // Join button
         inv.setItem(joinButtonSlot, buildJoinButton());
-
-        // Version selector
         inv.setItem(versionSelectorSlot, buildVersionSelectorButton());
 
         player.openInventory(inv);
@@ -120,12 +115,13 @@ public class GuiManager implements Listener {
             return;
         }
 
-        VersionMenu versionMenu = new VersionMenu(versionMenuTitle, versionIds, guiConfig);
+        // Read live from SyncState — always reflects Velocity's current catalogue
+        VersionMenu versionMenu = new VersionMenu(versionMenuTitle, syncState.getVersionIds(), guiConfig);
         if (versionMenu.isVersionMenu(title)) {
             event.setCancelled(true);
             String versionId = versionMenu.getVersionAtSlot(event.getSlot());
             if (versionId != null) {
-                List<MapMenu.MapInfo> maps = mapsByVersion.getOrDefault(versionId, List.of());
+                List<MapMenu.MapInfo> maps = syncState.getMapsByVersion().getOrDefault(versionId, List.of());
                 if (maps.isEmpty()) {
                     player.sendMessage(ChatColor.RED + "No maps are configured for version " + versionId + ".");
                 } else {
@@ -152,7 +148,6 @@ public class GuiManager implements Listener {
         Player player = event.getPlayer();
         ItemStack item = player.getInventory().getItemInMainHand();
 
-        // Open main menu on right-click with a compass
         if (item.getType() == Material.COMPASS) {
             var action = event.getAction();
             if (action == org.bukkit.event.block.Action.RIGHT_CLICK_AIR
@@ -169,7 +164,11 @@ public class GuiManager implements Listener {
             player.sendMessage(ChatColor.GRAY + "Connecting to backend server...");
             player.sendPluginMessage(plugin, "BungeeCord", buildConnectMessage(player));
         } else if (slot == versionSelectorSlot) {
-            new VersionMenu(versionMenuTitle, versionIds, guiConfig).open(player);
+            if (syncState.isEmpty()) {
+                player.sendMessage(ChatColor.RED + "Version data not yet loaded. Try again in a moment.");
+                return;
+            }
+            new VersionMenu(versionMenuTitle, syncState.getVersionIds(), guiConfig).open(player);
         }
     }
 
@@ -192,11 +191,13 @@ public class GuiManager implements Listener {
                         ChatColor.translateAlternateColorCodes('&', mainMenuTitle)));
     }
 
+    /**
+     * Searches the current SyncState for a version whose map menu title matches.
+     * Always reads live from SyncState so it reflects the latest sync from Velocity.
+     */
     private MapMenu findMapMenu(String inventoryTitle) {
-        for (Map.Entry<String, List<MapMenu.MapInfo>> entry : mapsByVersion.entrySet()) {
-            String versionId = entry.getKey();
-            List<MapMenu.MapInfo> maps = entry.getValue();
-            MapMenu candidate = new MapMenu(mapMenuTitle, versionId, maps, guiConfig);
+        for (Map.Entry<String, List<MapMenu.MapInfo>> entry : syncState.getMapsByVersion().entrySet()) {
+            MapMenu candidate = new MapMenu(mapMenuTitle, entry.getKey(), entry.getValue(), guiConfig);
             if (candidate.isMapMenu(inventoryTitle)) return candidate;
         }
         return null;

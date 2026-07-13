@@ -1,7 +1,9 @@
 package com.launcher.velocity;
 
 import com.google.inject.Inject;
+import com.launcher.velocity.config.MapEntry;
 import com.launcher.velocity.config.PluginConfig;
+import com.launcher.velocity.config.VersionEntry;
 import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.connection.PluginMessageEvent;
 import com.velocitypowered.api.event.proxy.ProxyInitializeEvent;
@@ -15,9 +17,12 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.UUID;
 import java.util.logging.Logger;
 
@@ -100,12 +105,12 @@ public class LauncherPlugin {
     @Subscribe
     public void onPluginMessage(PluginMessageEvent event) {
         if (!event.getIdentifier().equals(CHANNEL)) return;
-        if (!(event.getSource() instanceof ServerConnection)) return;
+        if (!(event.getSource() instanceof ServerConnection source)) return;
 
         event.setResult(PluginMessageEvent.ForwardResult.handled());
 
         // Guard: if initialization failed (e.g. config load error) ignore all messages
-        if (deploymentManager == null || versionInstaller == null) {
+        if (config == null) {
             logger.warning("[LauncherPlugin] Plugin not fully initialized — ignoring plugin message.");
             return;
         }
@@ -116,8 +121,9 @@ public class LauncherPlugin {
             String subchannel = in.readUTF();
 
             switch (subchannel) {
-                case "Deploy" -> handleDeploy(in);
-                case "Status"  -> handleStatus(in);
+                case "Deploy"      -> handleDeploy(in);
+                case "Status"      -> handleStatus(in);
+                case "RequestSync" -> handleRequestSync(source);
                 default -> logger.warning("Unknown subchannel from Paper: " + subchannel);
             }
         } catch (Exception e) {
@@ -126,7 +132,13 @@ public class LauncherPlugin {
         }
     }
 
+    // ─── Message handlers ────────────────────────────────────────────────────
+
     private void handleDeploy(DataInputStream in) throws IOException {
+        if (deploymentManager == null || versionInstaller == null) {
+            logger.warning("[LauncherPlugin] Deploy received but plugin not fully initialized.");
+            return;
+        }
         String mapId = in.readUTF();
         String playerUuidStr = in.readUTF();
         UUID playerUuid = UUID.fromString(playerUuidStr);
@@ -135,6 +147,10 @@ public class LauncherPlugin {
     }
 
     private void handleStatus(DataInputStream in) throws IOException {
+        if (deploymentManager == null || versionInstaller == null) {
+            logger.warning("[LauncherPlugin] Status received but plugin not fully initialized.");
+            return;
+        }
         String playerUuidStr = in.readUTF();
         UUID playerUuid = UUID.fromString(playerUuidStr);
 
@@ -159,5 +175,68 @@ public class LauncherPlugin {
                         "No backend server installed.", NamedTextColor.RED));
             }
         });
+    }
+
+    /**
+     * Responds to a sync request from the Paper plugin by sending the complete
+     * version and map catalogue back to the originating backend server.
+     *
+     * The Paper plugin calls this each time a player joins the lobby so its
+     * GUI and commands always reflect the authoritative data held here.
+     */
+    private void handleRequestSync(ServerConnection source) {
+        try {
+            byte[] payload = buildSyncPayload();
+            boolean sent = source.sendPluginMessage(CHANNEL, payload);
+            if (!sent) {
+                logger.warning("[LauncherPlugin] SyncData could not be delivered — no carrier player available.");
+            } else {
+                logger.fine("[LauncherPlugin] SyncData sent to " + source.getServerInfo().getName());
+            }
+        } catch (IOException e) {
+            logger.warning("[LauncherPlugin] Failed to build SyncData payload: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Serialises the full version and map catalogue into a SyncData plugin message.
+     *
+     * Wire format:
+     *   UTF  "SyncData"
+     *   int  numVersions
+     *   for each version:
+     *     UTF  versionId
+     *   int  numMaps
+     *   for each map:
+     *     UTF  mapId
+     *     UTF  displayName
+     *     UTF  description
+     *     UTF  versionId
+     *
+     * Download URLs and resource pack URLs are intentionally excluded — those
+     * are Velocity-only concerns and the Paper plugin must never own them.
+     */
+    private byte[] buildSyncPayload() throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream out = new DataOutputStream(bytes);
+
+        out.writeUTF("SyncData");
+
+        Collection<VersionEntry> versions = config.getVersions().values();
+        out.writeInt(versions.size());
+        for (VersionEntry v : versions) {
+            out.writeUTF(v.getId());
+        }
+
+        Collection<MapEntry> maps = config.getMaps().values();
+        out.writeInt(maps.size());
+        for (MapEntry m : maps) {
+            out.writeUTF(m.getId());
+            out.writeUTF(m.getDisplayName());
+            out.writeUTF(m.getDescription());
+            out.writeUTF(m.getVersion());
+        }
+
+        return bytes.toByteArray();
     }
 }
