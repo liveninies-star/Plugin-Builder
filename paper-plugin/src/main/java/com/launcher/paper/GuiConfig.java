@@ -32,10 +32,17 @@ public class GuiConfig {
         file = new File(plugin.getDataFolder(), FILE_NAME);
         if (!file.exists()) {
             file.getParentFile().mkdirs();
-            plugin.saveResource(FILE_NAME, false);
-            // saveResource won't find it if not in jar — create empty
-            if (!file.exists()) {
-                try { file.createNewFile(); } catch (Exception ignored) {}
+            try {
+                plugin.saveResource(FILE_NAME, false);
+            } catch (Exception e) {
+                // saveResource throws if the resource is not embedded in the JAR;
+                // fall back to creating an empty file so the plugin still starts.
+                plugin.getLogger().warning(
+                        "Could not save default " + FILE_NAME + " from JAR: " + e.getMessage()
+                        + " — creating empty file.");
+                try {
+                    file.createNewFile();
+                } catch (Exception ignored) {}
             }
         }
         storage = YamlConfiguration.loadConfiguration(file);

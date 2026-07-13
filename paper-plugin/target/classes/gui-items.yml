@@ -1,0 +1,15 @@
+# GUI item customization — edited via /launcher commands in-game.
+# All fields are optional; defaults are applied for any missing entry.
+
+# Join button (shown in the main menu)
+join-button:
+  material: NETHER_STAR
+  name: "&aJoin Server"
+  lore:
+    - "&7Connect to the currently running server"
+
+# Per-version icons — keyed by version ID from versions.yml
+versions: {}
+
+# Per-map icons — keyed by map ID from maps.yml
+maps: {}
