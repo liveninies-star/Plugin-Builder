@@ -77,6 +77,10 @@ public class LauncherPlugin {
                 dataDirectory
         );
 
+        // Detect any version already installed from a previous run so that a proxy
+        // restart does not force a full reinstall before the next deployment.
+        versionInstaller.detectInstalledVersion(deploymentManager.resolveBackendDirectory());
+
         proxy.getChannelRegistrar().register(CHANNEL);
         logger.info("Launcher Velocity plugin enabled.");
     }
@@ -100,6 +104,12 @@ public class LauncherPlugin {
 
         event.setResult(PluginMessageEvent.ForwardResult.handled());
 
+        // Guard: if initialization failed (e.g. config load error) ignore all messages
+        if (deploymentManager == null || versionInstaller == null) {
+            logger.warning("[LauncherPlugin] Plugin not fully initialized — ignoring plugin message.");
+            return;
+        }
+
         try {
             DataInputStream in = new DataInputStream(
                     new ByteArrayInputStream(event.getData()));
@@ -110,8 +120,9 @@ public class LauncherPlugin {
                 case "Status"  -> handleStatus(in);
                 default -> logger.warning("Unknown subchannel from Paper: " + subchannel);
             }
-        } catch (IOException e) {
-            logger.warning("Failed to read plugin message: " + e.getMessage());
+        } catch (Exception e) {
+            // Catches both IOException and unexpected runtime exceptions (e.g. malformed UUID)
+            logger.warning("Failed to handle plugin message: " + e.getMessage());
         }
     }
 

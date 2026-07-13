@@ -4,6 +4,7 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -150,7 +151,7 @@ public class BackendController {
         if (p == null || !p.isAlive()) return;
         try {
             OutputStream stdin = p.getOutputStream();
-            stdin.write((command + "\n").getBytes());
+            stdin.write((command + "\n").getBytes(StandardCharsets.UTF_8));
             stdin.flush();
         } catch (IOException e) {
             logger.warning("[BackendController] Failed to send command '" + command

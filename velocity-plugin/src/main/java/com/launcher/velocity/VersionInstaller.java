@@ -3,6 +3,7 @@ package com.launcher.velocity;
 import com.launcher.velocity.config.VersionEntry;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -21,14 +22,20 @@ import java.util.logging.Logger;
  *   5. Wait until the server signals it has finished initializing.
  *   6. Stop the server cleanly.
  *   7. Apply universal backend configuration (server.properties).
- *   8. Atomically replace the old backend directory with the temp one.
- *   9. Record the installed version.
+ *   8. Safely replace the old backend directory:
+ *        a. Rename old backend → backend-backup (preserves it)
+ *        b. Rename temp → backend
+ *        c. If (b) fails, restore backup; if (b) succeeds, delete backup
+ *   9. Record the installed version both in memory and on disk.
  *
- * The existing backend is never deleted until the new installation is ready.
- * If anything fails, the temp directory is cleaned and the existing backend
- * (if present) is left untouched.
+ * The existing backend is never deleted until the new installation is confirmed
+ * to be in place. If anything fails the temp directory is cleaned and the
+ * existing backend (if present) is restored untouched.
  */
 public class VersionInstaller {
+
+    /** Written inside the backend directory so the installed version survives proxy restarts. */
+    private static final String VERSION_FILE = ".launcher-version";
 
     private final Logger logger;
     private final DownloadManager downloader;
@@ -54,10 +61,30 @@ public class VersionInstaller {
     }
 
     /**
+     * Reads the installed version from disk if a backend directory already exists.
+     * Call this once on startup so a proxy restart does not force a full reinstall.
+     *
+     * @param backendDir the permanent backend directory
+     */
+    public void detectInstalledVersion(Path backendDir) {
+        Path versionFile = backendDir.resolve(VERSION_FILE);
+        if (!Files.exists(versionFile)) return;
+        try {
+            String v = Files.readString(versionFile, StandardCharsets.UTF_8).trim();
+            if (!v.isBlank()) {
+                installedVersion.set(v);
+                logger.info("[VersionInstaller] Detected installed version from disk: " + v);
+            }
+        } catch (IOException e) {
+            logger.warning("[VersionInstaller] Could not read " + VERSION_FILE + ": " + e.getMessage());
+        }
+    }
+
+    /**
      * Installs the given Minecraft version.
      *
      * @param version              the version to install
-     * @param backendDir           the permanent backend directory (will be replaced atomically)
+     * @param backendDir           the permanent backend directory (will be replaced safely)
      * @param backendPort          port for the backend server
      * @param onlineMode           whether online-mode should be enabled
      * @param levelName            the world/level-name
@@ -87,7 +114,7 @@ public class VersionInstaller {
             Files.move(downloadedJar, serverJar, StandardCopyOption.REPLACE_EXISTING);
 
             // 3. Write eula.txt
-            Files.writeString(tempDir.resolve("eula.txt"), "eula=true\n");
+            Files.writeString(tempDir.resolve("eula.txt"), "eula=true\n", StandardCharsets.UTF_8);
 
             // 4. First start — let Minecraft generate its files
             logger.info("[VersionInstaller] Running first-time server initialization for " + version.getId() + "...");
@@ -102,18 +129,49 @@ public class VersionInstaller {
             // 6. Apply universal backend configuration
             applyUniversalConfig(tempDir, backendPort, onlineMode, levelName);
 
-            // 7. Atomic replacement: delete old backend, rename temp into place
+            // 7. Write the version marker into the temp dir before swapping it into place
+            Files.writeString(tempDir.resolve(VERSION_FILE), version.getId(), StandardCharsets.UTF_8);
+
+            // 8. Safe directory replacement:
+            //    a. Rename old backend → backup (preserves it if the move below fails)
+            //    b. Rename temp → backend
+            //    c. On success delete backup; on failure restore backup
             logger.info("[VersionInstaller] Replacing backend directory...");
-            if (Files.exists(backendDir)) {
-                deleteRecursively(backendDir);
+            Path backupDir = backendDir.getParent().resolve("backend-backup");
+            boolean hadOld = Files.exists(backendDir);
+
+            if (hadOld) {
+                if (Files.exists(backupDir)) deleteRecursively(backupDir);
+                Files.move(backendDir, backupDir);   // rename only — always same filesystem
             }
-            Files.move(tempDir, backendDir, StandardCopyOption.ATOMIC_MOVE);
+
+            try {
+                Files.move(tempDir, backendDir);
+            } catch (Exception moveEx) {
+                // Restore the old backend before re-throwing
+                if (hadOld && Files.exists(backupDir)) {
+                    try {
+                        Files.move(backupDir, backendDir);
+                        logger.info("[VersionInstaller] Old backend restored after failed swap.");
+                    } catch (Exception restoreEx) {
+                        logger.severe("[VersionInstaller] CRITICAL: could not restore backup after failed move: "
+                                + restoreEx.getMessage());
+                    }
+                }
+                throw moveEx;
+            }
+
+            // Move succeeded — clean up the backup
+            if (hadOld && Files.exists(backupDir)) {
+                try { deleteRecursively(backupDir); }
+                catch (Exception e) { logger.warning("[VersionInstaller] Could not remove backup dir: " + e.getMessage()); }
+            }
 
             installedVersion.set(version.getId());
             logger.info("[VersionInstaller] Minecraft " + version.getId() + " installed successfully.");
 
         } catch (Exception e) {
-            // Clean up temp on failure; leave existing backend untouched
+            // Clean up temp on failure; existing backend was preserved (or restored) above
             logger.severe("[VersionInstaller] Installation failed: " + e.getMessage());
             try {
                 if (Files.exists(tempDir)) deleteRecursively(tempDir);

@@ -105,6 +105,11 @@ public class GuiManager implements Listener {
     @EventHandler
     public void onInventoryClick(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player)) return;
+
+        // Only handle clicks inside the top (GUI) inventory — ignore player's own inventory
+        if (event.getClickedInventory() == null
+                || !event.getClickedInventory().equals(event.getView().getTopInventory())) return;
+
         if (event.getCurrentItem() == null || event.getCurrentItem().getType() == Material.AIR) return;
 
         String title = event.getView().getTitle();

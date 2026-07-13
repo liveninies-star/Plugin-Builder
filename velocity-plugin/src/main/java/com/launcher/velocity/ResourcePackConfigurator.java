@@ -1,6 +1,7 @@
 package com.launcher.velocity;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -15,7 +16,6 @@ public class ResourcePackConfigurator {
 
     private static final String RESOURCE_PACK_KEY = "resource-pack";
     private static final String RESOURCE_PACK_SHA1_KEY = "resource-pack-sha1";
-    private static final String RESOURCE_PACK_PROMPT_KEY = "resource-pack-prompt";
 
     private final Logger logger;
 
@@ -39,7 +39,7 @@ public class ResourcePackConfigurator {
             return;
         }
 
-        List<String> lines = new ArrayList<>(Files.readAllLines(propsFile));
+        List<String> lines = new ArrayList<>(Files.readAllLines(propsFile, StandardCharsets.UTF_8));
         boolean urlSet = false;
 
         for (int i = 0; i < lines.size(); i++) {
@@ -62,7 +62,7 @@ public class ResourcePackConfigurator {
             lines.add(RESOURCE_PACK_SHA1_KEY + "=");
         }
 
-        Files.write(propsFile, lines);
+        Files.write(propsFile, lines, StandardCharsets.UTF_8);
 
         if (resourcePackUrl != null && !resourcePackUrl.isBlank()) {
             logger.info("[ResourcePackConfigurator] Resource pack set to: " + resourcePackUrl);

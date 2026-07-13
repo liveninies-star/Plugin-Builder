@@ -19,8 +19,8 @@ import java.util.logging.Logger;
  *
  * Deployment sequence:
  *   1. Acquire deployment lock (reject concurrent requests).
- *   2. If the required Minecraft version is not installed, perform version installation first.
- *   3. Stop the backend.
+ *   2. Stop the backend (always, before any file operations).
+ *   3. If the required Minecraft version is not installed, perform version installation.
  *   4. Download the map ZIP.
  *   5. Extract archive, detect world directory.
  *   6. Replace world.
@@ -28,8 +28,9 @@ import java.util.logging.Logger;
  *   8. Start backend.
  *   9. Release deployment lock.
  *
- * Version installation and map deployment are separate responsibilities;
- * this class orchestrates them in the correct order.
+ * The backend is stopped before version installation so that the VersionInstaller
+ * can safely perform its own start/stop cycle without hitting an "already running"
+ * error from a previous deployment.
  */
 public class DeploymentManager {
 
@@ -106,11 +107,17 @@ public class DeploymentManager {
 
     private void runDeployment(MapEntry map, VersionEntry version, UUID requester) {
         Path backendDir = resolveBackendDirectory();
-        Path downloadedZip = null;
+        Path downloadedFile = null;
         Path extractedWorld = null;
 
         try {
-            // ── Step 1: Version installation (if needed) ─────────────────────
+            // ── Step 1: Stop the backend before any file operations ───────────
+            // This must happen first so VersionInstaller can do its own start/stop
+            // without hitting an "already running" error.
+            tell(requester, NamedTextColor.GRAY, "Stopping backend server...");
+            backend.stop();
+
+            // ── Step 2: Version installation (if needed) ──────────────────────
             if (!versionInstaller.isInstalled(version.getId())) {
                 String current = versionInstaller.getInstalledVersion();
                 if (current != null) {
@@ -134,21 +141,17 @@ public class DeploymentManager {
                         "Minecraft " + version.getId() + " is already installed.");
             }
 
-            // ── Step 2: Stop the backend ──────────────────────────────────────
-            tell(requester, NamedTextColor.GRAY, "Stopping backend server...");
-            backend.stop();
-
             // ── Step 3: Download the map ZIP ──────────────────────────────────
             tell(requester, NamedTextColor.GRAY, "Downloading " + map.getDisplayName() + "...");
-            downloadedZip = downloader.download(map.getDownloadUrl());
+            downloadedFile = downloader.download(map.getDownloadUrl());
 
             // ── Step 4: Extract archive, detect world ─────────────────────────
             tell(requester, NamedTextColor.GRAY, "Extracting archive...");
-            extractedWorld = extractor.extractWorld(downloadedZip);
+            extractedWorld = extractor.extractWorld(downloadedFile);
 
             // ── Step 5: Replace world ─────────────────────────────────────────
             tell(requester, NamedTextColor.GRAY, "Installing world...");
-            worldReplacer.replaceWorld(backendDir, extractedWorld);
+            worldReplacer.replaceWorld(backendDir, extractedWorld, config.getLevelName());
 
             // ── Step 6: Configure resource pack ──────────────────────────────
             tell(requester, NamedTextColor.GRAY, "Configuring resource pack...");
@@ -179,18 +182,22 @@ public class DeploymentManager {
             if (extractedWorld != null) {
                 extractor.deleteRecursively(extractedWorld.getParent());
             }
-            if (downloadedZip != null) {
-                downloader.deleteSilently(downloadedZip);
+            if (downloadedFile != null) {
+                downloader.deleteSilently(downloadedFile);
             }
             locked.set(false);
         }
     }
 
-    private Path resolveBackendDirectory() {
+    /**
+     * Resolves the backend directory path from config.
+     * Absolute paths are used as-is; relative paths are resolved against the
+     * Velocity working directory (the proxy root), not the plugin data directory.
+     */
+    public Path resolveBackendDirectory() {
         Path dir = Path.of(config.getBackendDirectory());
         if (dir.isAbsolute()) return dir;
-        // Relative to the plugin's data directory parent (the proxy root)
-        return dataDirectory.getParent().resolve(dir);
+        return Path.of("").toAbsolutePath().resolve(dir);
     }
 
     public boolean isDeploying() {

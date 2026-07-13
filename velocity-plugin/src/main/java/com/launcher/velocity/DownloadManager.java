@@ -12,8 +12,11 @@ import java.time.Duration;
 import java.util.logging.Logger;
 
 /**
- * Downloads a map ZIP from a URL to a temporary file.
+ * Downloads a map ZIP (or server JAR) from a URL to a temporary file.
  * The caller is responsible for deleting the file after use.
+ *
+ * A single HttpClient instance is reused for all requests to avoid
+ * creating a new thread pool on every download.
  */
 public class DownloadManager {
 
@@ -22,30 +25,30 @@ public class DownloadManager {
 
     private final Logger logger;
     private final Path tempDirectory;
+    private final HttpClient client;
 
     public DownloadManager(Logger logger, Path tempDirectory) {
         this.logger = logger;
         this.tempDirectory = tempDirectory;
+        this.client = HttpClient.newBuilder()
+                .connectTimeout(CONNECT_TIMEOUT)
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .build();
     }
 
     /**
      * Downloads the given URL to a temp file inside the plugin's temp directory.
      *
      * @param url the download URL
-     * @return path to the downloaded ZIP file
+     * @return path to the downloaded file
      * @throws IOException          on network or file system errors
      * @throws InterruptedException if interrupted
      */
     public Path download(String url) throws IOException, InterruptedException {
         Files.createDirectories(tempDirectory);
-        Path dest = Files.createTempFile(tempDirectory, "launcher-map-", ".zip");
+        Path dest = Files.createTempFile(tempDirectory, "launcher-download-", ".tmp");
 
         logger.info("[DownloadManager] Downloading: " + url);
-
-        HttpClient client = HttpClient.newBuilder()
-                .connectTimeout(CONNECT_TIMEOUT)
-                .followRedirects(HttpClient.Redirect.NORMAL)
-                .build();
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(url))
@@ -55,12 +58,12 @@ public class DownloadManager {
 
         HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
 
-        if (response.statusCode() < 200 || response.statusCode() >= 300) {
-            Files.deleteIfExists(dest);
-            throw new IOException("Download failed with HTTP status " + response.statusCode() + " for URL: " + url);
-        }
-
         try (InputStream body = response.body()) {
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                Files.deleteIfExists(dest);
+                throw new IOException("Download failed with HTTP status "
+                        + response.statusCode() + " for URL: " + url);
+            }
             Files.copy(body, dest, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         }
 
