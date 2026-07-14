@@ -31,7 +31,7 @@ public class LobbyPlugin extends JavaPlugin implements Listener {
 
     /**
      * Synchronized copy of version and map data owned by the Velocity plugin.
-     * Updated automatically every time a player joins the lobby.
+     * Updated automatically on each sync received from Velocity.
      */
     private final SyncState syncState = new SyncState();
 
@@ -43,19 +43,22 @@ public class LobbyPlugin extends JavaPlugin implements Listener {
         guiConfig = new GuiConfig(this);
         guiConfig.load();
 
-        String backendServer  = getConfig().getString("backend-server",  "game");
-        String mainMenuTitle  = getConfig().getString("main-menu-title",  "Launcher");
-        String versionMenuTitle = getConfig().getString("version-menu-title", "Select Version");
-        String mapMenuTitle   = getConfig().getString("map-menu-title",   "Select Map");
-        int mainMenuRows      = getConfig().getInt("main-menu-rows",      3);
-        int joinButtonSlot    = getConfig().getInt("join-button-slot",    4);
-        int versionSelectorSlot = getConfig().getInt("version-selector-slot", 2);
+        String backendServer     = getConfig().getString("backend-server",     "game");
+        String mainMenuTitle     = getConfig().getString("main-menu-title",    "Launcher");
+        String versionMenuTitle  = getConfig().getString("version-menu-title", "Select Version");
+        String mapMenuTitle      = getConfig().getString("map-menu-title",     "Select Map");
+        int mainMenuRows         = getConfig().getInt("main-menu-rows",        3);
+        int joinButtonSlot       = getConfig().getInt("join-button-slot",      4);
+        int versionSelectorSlot  = getConfig().getInt("version-selector-slot", 2);
 
-        // Register the plugin messaging channels
+        // Register plugin messaging channels
         getServer().getMessenger().registerOutgoingPluginChannel(this, "launcher:main");
         getServer().getMessenger().registerOutgoingPluginChannel(this, "BungeeCord");
 
-        // Receive SyncData responses from the Velocity plugin
+        // Receive SyncData responses (and automatic pushes) from the Velocity plugin.
+        // Velocity sends on two occasions:
+        //   1. In response to a RequestSync message Paper sends when a player joins.
+        //   2. Automatically via ServerConnectedEvent after a player connects to a backend.
         getServer().getMessenger().registerIncomingPluginChannel(this, "launcher:main",
                 (channel, player, message) -> {
                     try {
@@ -97,10 +100,6 @@ public class LobbyPlugin extends JavaPlugin implements Listener {
         getServer().getMessenger().unregisterIncomingPluginChannel(this, "launcher:main");
     }
 
-    /**
-     * Gives the player a compass and requests a fresh sync from the Velocity
-     * plugin. The sync response updates the GUI and command data automatically.
-     */
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
@@ -116,16 +115,23 @@ public class LobbyPlugin extends JavaPlugin implements Listener {
             player.getInventory().setItem(0, compass);
         }
 
-        // Ask Velocity for the latest version/map catalogue.
-        // The response arrives as a SyncData message and updates syncState.
-        sendSyncRequest(player);
+        // Delay the sync request by 2 ticks (100 ms). This gives Velocity time to
+        // finish its side of the login handshake so the plugin-message channel is
+        // fully open before we send through it.
+        getServer().getScheduler().runTaskLater(this, () -> {
+            if (player.isOnline()) {
+                sendSyncRequest(player);
+            }
+        }, 2L);
     }
 
     // ─── Sync helpers ─────────────────────────────────────────────────────────
 
     /**
-     * Sends a RequestSync plugin message to the Velocity plugin, using the
-     * given player as the message carrier (required by the plugin messaging API).
+     * Asks Velocity for the current version/map catalogue.
+     * Velocity responds with a SyncData message (see {@link #receiveSyncData}).
+     * Additionally, Velocity pushes SyncData automatically via ServerConnectedEvent,
+     * so this call acts as a second channel rather than the sole mechanism.
      */
     private void sendSyncRequest(Player player) {
         try {
@@ -141,7 +147,7 @@ public class LobbyPlugin extends JavaPlugin implements Listener {
     /**
      * Parses a SyncData payload from Velocity and updates the shared SyncState.
      *
-     * Wire format (after the "SyncData" subchannel string has already been read):
+     * Wire format (subchannel string already consumed by caller):
      *   int  numVersions
      *   for each version: UTF versionId
      *   int  numMaps
@@ -158,10 +164,10 @@ public class LobbyPlugin extends JavaPlugin implements Listener {
 
         int numMaps = in.readInt();
         for (int i = 0; i < numMaps; i++) {
-            String mapId      = in.readUTF();
+            String mapId       = in.readUTF();
             String displayName = in.readUTF();
             String description = in.readUTF();
-            String versionId  = in.readUTF();
+            String versionId   = in.readUTF();
             maps.computeIfAbsent(versionId, v -> new ArrayList<>())
                 .add(new MapMenu.MapInfo(mapId, displayName, description));
         }

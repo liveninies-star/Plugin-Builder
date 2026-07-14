@@ -6,6 +6,7 @@ import com.launcher.velocity.config.PluginConfig;
 import com.launcher.velocity.config.VersionEntry;
 import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.connection.PluginMessageEvent;
+import com.velocitypowered.api.event.player.ServerConnectedEvent;
 import com.velocitypowered.api.event.proxy.ProxyInitializeEvent;
 import com.velocitypowered.api.event.proxy.ProxyShutdownEvent;
 import com.velocitypowered.api.proxy.messages.LegacyChannelIdentifier;
@@ -24,6 +25,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
 
 @Plugin(
@@ -82,8 +84,6 @@ public class LauncherPlugin {
                 dataDirectory
         );
 
-        // Detect any version already installed from a previous run so that a proxy
-        // restart does not force a full reinstall before the next deployment.
         versionInstaller.detectInstalledVersion(deploymentManager.resolveBackendDirectory());
 
         proxy.getChannelRegistrar().register(CHANNEL);
@@ -102,6 +102,33 @@ public class LauncherPlugin {
         }
     }
 
+    /**
+     * Automatically push SyncData to a backend server after a player connects.
+     *
+     * This fires AFTER the login sequence between Velocity and the backend is
+     * complete, so plugin-message channels are fully negotiated. A short delay
+     * is added to let the backend finish its own join processing.
+     */
+    @Subscribe
+    public void onServerConnected(ServerConnectedEvent event) {
+        if (config == null) return;
+        proxy.getScheduler()
+                .buildTask(this, () -> {
+                    event.getPlayer().getCurrentServer().ifPresent(conn -> {
+                        try {
+                            byte[] payload = buildSyncPayload();
+                            boolean sent = conn.sendPluginMessage(CHANNEL, payload);
+                            logger.fine("[LauncherPlugin] SyncData pushed to "
+                                    + conn.getServerInfo().getName() + " (delivered=" + sent + ")");
+                        } catch (IOException e) {
+                            logger.warning("[LauncherPlugin] SyncData push failed: " + e.getMessage());
+                        }
+                    });
+                })
+                .delay(500L, TimeUnit.MILLISECONDS)
+                .schedule();
+    }
+
     @Subscribe
     public void onPluginMessage(PluginMessageEvent event) {
         if (!event.getIdentifier().equals(CHANNEL)) return;
@@ -109,7 +136,6 @@ public class LauncherPlugin {
 
         event.setResult(PluginMessageEvent.ForwardResult.handled());
 
-        // Guard: if initialization failed (e.g. config load error) ignore all messages
         if (config == null) {
             logger.warning("[LauncherPlugin] Plugin not fully initialized — ignoring plugin message.");
             return;
@@ -127,7 +153,6 @@ public class LauncherPlugin {
                 default -> logger.warning("Unknown subchannel from Paper: " + subchannel);
             }
         } catch (Exception e) {
-            // Catches both IOException and unexpected runtime exceptions (e.g. malformed UUID)
             logger.warning("Failed to handle plugin message: " + e.getMessage());
         }
     }
@@ -178,24 +203,27 @@ public class LauncherPlugin {
     }
 
     /**
-     * Responds to a sync request from the Paper plugin by sending the complete
-     * version and map catalogue back to the originating backend server.
+     * Responds to a RequestSync from Paper with the full version/map catalogue.
      *
-     * The Paper plugin calls this each time a player joins the lobby so its
-     * GUI and commands always reflect the authoritative data held here.
+     * The response is scheduled with a short delay rather than being sent
+     * inline in the PluginMessageEvent handler. Sending inline can silently
+     * fail because Velocity may not flush the outbound packet until after the
+     * current event processing pipeline completes.
      */
     private void handleRequestSync(ServerConnection source) {
-        try {
-            byte[] payload = buildSyncPayload();
-            boolean sent = source.sendPluginMessage(CHANNEL, payload);
-            if (!sent) {
-                logger.warning("[LauncherPlugin] SyncData could not be delivered — no carrier player available.");
-            } else {
-                logger.fine("[LauncherPlugin] SyncData sent to " + source.getServerInfo().getName());
-            }
-        } catch (IOException e) {
-            logger.warning("[LauncherPlugin] Failed to build SyncData payload: " + e.getMessage());
-        }
+        proxy.getScheduler()
+                .buildTask(this, () -> {
+                    try {
+                        byte[] payload = buildSyncPayload();
+                        boolean sent = source.sendPluginMessage(CHANNEL, payload);
+                        logger.fine("[LauncherPlugin] SyncData response sent=" + sent
+                                + " to " + source.getServerInfo().getName());
+                    } catch (IOException e) {
+                        logger.warning("[LauncherPlugin] SyncData response failed: " + e.getMessage());
+                    }
+                })
+                .delay(200L, TimeUnit.MILLISECONDS)
+                .schedule();
     }
 
     /**
@@ -204,17 +232,11 @@ public class LauncherPlugin {
      * Wire format:
      *   UTF  "SyncData"
      *   int  numVersions
-     *   for each version:
-     *     UTF  versionId
+     *   for each version: UTF versionId
      *   int  numMaps
-     *   for each map:
-     *     UTF  mapId
-     *     UTF  displayName
-     *     UTF  description
-     *     UTF  versionId
+     *   for each map: UTF mapId, UTF displayName, UTF description, UTF versionId
      *
-     * Download URLs and resource pack URLs are intentionally excluded — those
-     * are Velocity-only concerns and the Paper plugin must never own them.
+     * Download URLs and resource pack URLs are excluded — those are Velocity-only.
      */
     private byte[] buildSyncPayload() throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
