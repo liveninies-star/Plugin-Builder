@@ -23,3 +23,9 @@ readinessPattern: "Done ("
 # Maximum time in seconds to wait for the backend server to become ready
 # during normal startup and during version installation.
 startupTimeoutSeconds: 120
+
+# Extra JVM flags passed to every backend server process.
+# The default fixes a Netty direct-buffer crash that occurs with Vanilla
+# 1.8.x servers running on Java 17+ (GraalVM included).
+# Add multiple flags separated by spaces. Leave empty to pass no extra flags.
+backendJvmArgs: "-Dio.netty.noUnsafe=true"

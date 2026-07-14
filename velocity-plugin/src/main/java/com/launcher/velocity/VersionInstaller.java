@@ -7,6 +7,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Logger;
@@ -90,11 +93,13 @@ public class VersionInstaller {
      * @param levelName            the world/level-name
      * @param readinessPattern     substring to match in server stdout to detect readiness
      * @param startupTimeoutSeconds seconds to wait for readiness before giving up
+     * @param jvmArgs              extra JVM flags to prepend (e.g. "-Dio.netty.noUnsafe=true")
      * @throws Exception on any installation failure
      */
     public void install(VersionEntry version, Path backendDir,
                         int backendPort, boolean onlineMode, String levelName,
-                        String readinessPattern, long startupTimeoutSeconds) throws Exception {
+                        String readinessPattern, long startupTimeoutSeconds,
+                        String jvmArgs) throws Exception {
 
         Path tempDir = backendDir.getParent().resolve("backend-install-" + version.getId());
         logger.info("[VersionInstaller] Installing Minecraft " + version.getId()
@@ -119,7 +124,7 @@ public class VersionInstaller {
             // 4. First start — let Minecraft generate its files
             logger.info("[VersionInstaller] Running first-time server initialization for " + version.getId() + "...");
             backend.start(tempDir, version.getId(),
-                    new String[]{"java", "-jar", serverJar.toAbsolutePath().toString(), "nogui"},
+                    buildCommand(jvmArgs, serverJar),
                     readinessPattern, startupTimeoutSeconds);
 
             // 5. Stop cleanly
@@ -214,6 +219,23 @@ public class VersionInstaller {
 
         logger.info("[VersionInstaller] Universal config applied: port=" + port
                 + " online-mode=" + onlineMode + " level=" + levelName);
+    }
+
+    /**
+     * Builds the Java command array, inserting any extra JVM flags between "java" and "-jar".
+     */
+    private String[] buildCommand(String jvmArgs, Path serverJar) {
+        List<String> cmd = new ArrayList<>();
+        cmd.add("java");
+        if (jvmArgs != null && !jvmArgs.isBlank()) {
+            Arrays.stream(jvmArgs.trim().split("\\s+"))
+                  .filter(s -> !s.isBlank())
+                  .forEach(cmd::add);
+        }
+        cmd.add("-jar");
+        cmd.add(serverJar.toAbsolutePath().toString());
+        cmd.add("nogui");
+        return cmd.toArray(new String[0]);
     }
 
     private void deleteRecursively(Path dir) throws IOException {

@@ -133,7 +133,8 @@ public class DeploymentManager {
                 versionInstaller.install(
                         version, backendDir,
                         config.getBackendPort(), config.isOnlineMode(), config.getLevelName(),
-                        config.getReadinessPattern(), config.getStartupTimeoutSeconds());
+                        config.getReadinessPattern(), config.getStartupTimeoutSeconds(),
+                        config.getBackendJvmArgs());
 
                 tell(requester, NamedTextColor.GRAY, "Version installed.");
             } else {
@@ -162,7 +163,7 @@ public class DeploymentManager {
             Path serverJar = backendDir.resolve("server.jar");
             backend.start(
                     backendDir, version.getId(),
-                    new String[]{"java", "-jar", serverJar.toAbsolutePath().toString(), "nogui"},
+                    buildCommand(config.getBackendJvmArgs(), serverJar),
                     config.getReadinessPattern(), config.getStartupTimeoutSeconds());
 
             // ── Done ──────────────────────────────────────────────────────────

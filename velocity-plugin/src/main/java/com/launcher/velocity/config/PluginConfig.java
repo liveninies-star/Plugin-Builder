@@ -25,6 +25,7 @@ public class PluginConfig {
     private String levelName = "world";
     private String readinessPattern = "Done (";
     private long startupTimeoutSeconds = 120;
+    private String backendJvmArgs = "-Dio.netty.noUnsafe=true";
 
     private Map<String, VersionEntry> versions = new LinkedHashMap<>();
     private Map<String, MapEntry> maps = new LinkedHashMap<>();
@@ -55,6 +56,7 @@ public class PluginConfig {
             levelName = getString(root, "levelName", levelName);
             readinessPattern = getString(root, "readinessPattern", readinessPattern);
             startupTimeoutSeconds = getLong(root, "startupTimeoutSeconds", startupTimeoutSeconds);
+            backendJvmArgs = getString(root, "backendJvmArgs", backendJvmArgs);
         }
         logger.info("Loaded global config: backend=" + backendDirectory
                 + " port=" + backendPort + " readiness='" + readinessPattern + "'");
@@ -150,6 +152,7 @@ public class PluginConfig {
     public String getReadinessPattern() { return readinessPattern; }
     public long getStartupTimeoutSeconds() { return startupTimeoutSeconds; }
 
+    public String getBackendJvmArgs() { return backendJvmArgs; }
     public Map<String, VersionEntry> getVersions() { return Collections.unmodifiableMap(versions); }
     public Map<String, MapEntry> getMaps() { return Collections.unmodifiableMap(maps); }
     public VersionEntry getVersion(String id) { return versions.get(id); }
