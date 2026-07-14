@@ -1,0 +1,62 @@
+[06:26:15] [Netty epoll Worker #0/INFO] [com.velocitypowered.proxy.connection.client.AuthSessionHandler]: [connected player] UhSry (/2.188.37.96:64402) has connected
+[06:26:15] [Netty epoll Worker #0/INFO] [com.velocitypowered.proxy.connection.MinecraftConnection]: [server connection] UhSry -> lobby has connected
+[06:26:15] [console-lobby/INFO] [server-in-server]: [lobby] [06:26:15 INFO]: UUID of player UhSry is 0562e9d8-fd3e-3489-ad5d-ab1557610faf
+[06:26:15] [console-lobby/INFO] [server-in-server]: [lobby] [06:26:15 INFO]: UhSry joined the game
+[06:26:16] [console-lobby/INFO] [server-in-server]: [lobby] [06:26:16 INFO]: UhSry[/2.188.37.96:42420] logged in with entity id 2 at ([world]3.4542917411017697, 0.0, 1.2805516745356726)
+[06:26:16] [console-lobby/INFO] [server-in-server]: [lobby] [06:26:16 INFO]: [LauncherPaper] [LauncherPaper] Synced 1 version(s) and 1 map(s) from Velocity.
+[06:26:19] [Launcher Velocity - Task Executor #0/INFO] [com.launcher.velocity.LauncherPlugin]: Deploy request for map 'parkourtest' from 0562e9d8-fd3e-3489-ad5d-ab1557610faf
+[06:26:19] [Thread-2/INFO] [com.launcher.velocity.LauncherPlugin]: [BackendController] No running backend to stop.
+[06:26:19] [Thread-2/INFO] [com.launcher.velocity.LauncherPlugin]: [DownloadManager] Downloading: https://mapcraft.me/files/Parkour_Race_McM_1.8.zip
+[06:26:20] [Thread-2/INFO] [com.launcher.velocity.LauncherPlugin]: [DownloadManager] Downloaded 357942 bytes to launcher-download-9105760387094970946.tmp
+[06:26:20] [Thread-2/INFO] [com.launcher.velocity.LauncherPlugin]: [ArchiveExtractor] Extracting launcher-download-9105760387094970946.tmp to plugins/launcher-velocity/temp/launcher-extract-15057689873882160983
+[06:26:20] [Thread-2/INFO] [com.launcher.velocity.LauncherPlugin]: [ArchiveExtractor] Detected world directory: plugins/launcher-velocity/temp/launcher-extract-15057689873882160983/1_8 Parkour Race
+[06:26:20] [Thread-2/INFO] [com.launcher.velocity.LauncherPlugin]: [WorldReplacer] Removing existing world at /home/container/servers/backend/world
+[06:26:20] [Thread-2/INFO] [com.launcher.velocity.LauncherPlugin]: [WorldReplacer] Installing new world from plugins/launcher-velocity/temp/launcher-extract-15057689873882160983/1_8 Parkour Race → /home/container/servers/backend/world
+[06:26:20] [Thread-2/INFO] [com.launcher.velocity.LauncherPlugin]: [WorldReplacer] World installed successfully.
+[06:26:20] [Thread-2/INFO] [com.launcher.velocity.LauncherPlugin]: [ResourcePackConfigurator] Resource pack cleared.
+[06:26:20] [Thread-2/INFO] [com.launcher.velocity.LauncherPlugin]: [BackendController] Starting backend version '1.8.9' from /home/container/servers/backend (waiting for 'Done (')
+[06:26:23] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] [06:26:23] [Server thread/INFO]: Starting minecraft server version 1.8.9
+[06:26:23] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] [06:26:23] [Server thread/INFO]: Loading properties
+[06:26:23] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] [06:26:23] [Server thread/INFO]: Default game type: SURVIVAL
+[06:26:23] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] [06:26:23] [Server thread/INFO]: Generating keypair
+[06:26:23] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] [06:26:23] [Server thread/INFO]: Starting Minecraft server on 127.0.0.1:25566
+[06:26:23] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] Jul 14, 2026 6:26:23 AM io.netty.util.internal.PlatformDependent <clinit>
+[06:26:23] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] INFO: Your platform does not provide complete low-level API for accessing direct buffers reliably. Unless explicitly requested, heap buffer will always be preferred to avoid potential system unstability.
+[06:26:23] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] [06:26:23] [Server thread/INFO]: Using epoll channel type
+[06:26:23] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] [06:26:23] [Server thread/WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[06:26:23] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] [06:26:23] [Server thread/WARN]: The server will make no attempt to authenticate usernames. Beware.
+[06:26:23] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] [06:26:23] [Server thread/WARN]: While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[06:26:23] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] [06:26:23] [Server thread/WARN]: To change this, set "online-mode" to "true" in the server.properties file.
+[06:26:23] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] [06:26:23] [Server thread/INFO]: Preparing level "world"
+[06:26:23] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] [06:26:23] [Server thread/INFO]: Preparing start region for level 0
+[06:26:23] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] [06:26:23] [Server thread/INFO]: Done (0.320s)! For help, type "help" or "?"
+[06:26:23] [Thread-2/INFO] [com.launcher.velocity.LauncherPlugin]: [BackendController] Backend version '1.8.9' is ready.
+[06:26:25] [Netty epoll Worker #0/INFO] [com.velocitypowered.proxy.connection.MinecraftConnection]: [server connection] UhSry -> game has connected
+[06:26:25] [Netty epoll Worker #0/ERROR] [com.velocitypowered.proxy.connection.MinecraftConnection]: [server connection] UhSry -> game: exception encountered in com.velocitypowered.proxy.connection.backend.LoginSessionHandler@54df08fb
+io.netty.channel.unix.Errors$NativeIoException: recvAddress(..) failed with error(-104): Connection reset by peer
+[06:26:25] [Netty epoll Worker #0/INFO] [com.velocitypowered.proxy.connection.MinecraftConnection]: [server connection] UhSry -> game has disconnected
+[06:26:25] [Netty epoll Worker #0/ERROR] [com.velocitypowered.proxy.connection.client.ConnectedPlayer]: [connected player] UhSry (/2.188.37.96:64402): unable to connect to server game
+io.netty.channel.unix.Errors$NativeIoException: recvAddress(..) failed with error(-104): Connection reset by peer
+[06:26:25] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] Jul 14, 2026 6:26:25 AM io.netty.channel.DefaultChannelPipeline$TailContext exceptionCaught
+[06:26:25] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] WARNING: An exceptionCaught() event was fired, and it reached at the tail of the pipeline. It usually means the last handler in the pipeline did not handle the exception.
+[06:26:25] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] java.lang.RuntimeException: Unable to access address of buffer
+[06:26:25] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] 	at io.netty.channel.epoll.Native.read(Native Method)
+[06:26:25] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] 	at io.netty.channel.epoll.EpollSocketChannel$EpollSocketUnsafe.doReadBytes(EpollSocketChannel.java:678)
+[06:26:25] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] 	at io.netty.channel.epoll.EpollSocketChannel$EpollSocketUnsafe.epollInReady(EpollSocketChannel.java:714)
+[06:26:25] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] 	at io.netty.channel.epoll.EpollSocketChannel$EpollSocketUnsafe$3.run(EpollSocketChannel.java:755)
+[06:26:25] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] 	at io.netty.util.concurrent.SingleThreadEventExecutor.runAllTasks(SingleThreadEventExecutor.java:380)
+[06:26:25] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] 	at io.netty.channel.epoll.EpollEventLoop.run(EpollEventLoop.java:268)
+[06:26:25] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] 	at io.netty.util.concurrent.SingleThreadEventExecutor$2.run(SingleThreadEventExecutor.java:116)
+[06:26:25] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] 	at java.base/java.lang.Thread.run(Thread.java:1583)
+[06:26:25] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] 
+[06:26:25] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] Jul 14, 2026 6:26:25 AM io.netty.channel.DefaultChannelPipeline$TailContext exceptionCaught
+[06:26:25] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] WARNING: An exceptionCaught() event was fired, and it reached at the tail of the pipeline. It usually means the last handler in the pipeline did not handle the exception.
+[06:26:25] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] java.lang.RuntimeException: Unable to access address of buffer
+[06:26:25] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] 	at io.netty.channel.epoll.Native.read(Native Method)
+[06:26:25] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] 	at io.netty.channel.epoll.EpollSocketChannel$EpollSocketUnsafe.doReadBytes(EpollSocketChannel.java:678)
+[06:26:25] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] 	at io.netty.channel.epoll.EpollSocketChannel$EpollSocketUnsafe.epollInReady(EpollSocketChannel.java:714)
+[06:26:25] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] 	at io.netty.channel.epoll.EpollSocketChannel$EpollSocketUnsafe$3.run(EpollSocketChannel.java:755)
+[06:26:25] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] 	at io.netty.util.concurrent.SingleThreadEventExecutor.runAllTasks(SingleThreadEventExecutor.java:380)
+[06:26:25] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] 	at io.netty.channel.epoll.EpollEventLoop.run(EpollEventLoop.java:268)
+[06:26:25] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] 	at io.netty.util.concurrent.SingleThreadEventExecutor$2.run(SingleThreadEventExecutor.java:116)
+[06:26:25] [backend-stdout-reader/INFO] [com.launcher.velocity.LauncherPlugin]: [Backend] 	at java.base/java.lang.Thread.run(Thread.java:1583)
