@@ -6,3 +6,9 @@ id = "12_dVt38NQum4AH326c-L"
 uri = "file://output/launcher-plugins.zip"
 type = "unspecified"
 title = "Launcher Plugins (Velocity + Paper JARs)"
+
+[[outputs]]
+id = "XAdQzM7dJBHX0IqHns7ya"
+uri = "file://output/launcher-plugins-v2.zip"
+type = "unspecified"
+title = "Launcher Plugins v2 (clean rebuild after sync fix)"
